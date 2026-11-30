@@ -105,6 +105,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`com.oculus.feature.PASSTHROUGH`), enable AR extensions before creating the
   engine, restrict the APK to `arm64-v8a`, and create the demo cube once via
   `createObject`.
+- OpenXR AR: clear the projection layer to `RGBA(0,0,0,0)` while AR is enabled
+  and submit it with
+  `XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT`, so passthrough shows
+  through empty areas. Disabling AR restores the opaque background.
 - Frame instrumentation, off by default: `EVAN_STATS=1` enables CPU phase
   timers in `Renderer::drawFrame` (upload flush, preprocess, acquire,
   in-flight fence wait, per-view uniform/record/submit, OpenXR end-of-frame
