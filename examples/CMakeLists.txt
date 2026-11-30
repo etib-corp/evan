@@ -14,6 +14,11 @@ if(BUILD_EXAMPLES)
     # Stress harness driven by scripts/run-stress.sh (docs/STRESS_TESTING.md).
     add_subdirectory(GLFW-stress)
 
+    # Debug-renderer walkthrough (docs/DESIGN_DEBUG_RENDERER.md).
+    if(BUILD_DEBUG_RENDERER)
+        add_subdirectory(GLFW-debug)
+    endif()
+
     if(BUILD_OPENXR)
         add_subdirectory(OpenXR-android-base)
         add_subdirectory(OpenXR-linux-base)

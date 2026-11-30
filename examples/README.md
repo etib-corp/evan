@@ -110,6 +110,37 @@ EVAN_STATS=1 EVAN_STATS_INTERVAL=60 \
   UTILITY_LOG_LEVEL=info NO_COLOR=1 ./GLFW-linux-poc
 ```
 
+## GLFW-debug
+
+A walkthrough of the optional `evan::DebugRenderer`. It draws one reference
+cube and, around it, a debug box, three axis lines and a static ray; moving the
+mouse also draws the cursor ray. Press **Space** to toggle the renderer at
+runtime. The same source builds on macOS, Linux and Windows, and the example is
+only configured when `BUILD_DEBUG_RENDERER` is on (the default).
+
+### Building
+
+```sh
+cmake -S . -B build \
+  -DBUILD_FOR_GLFW=ON \
+  -DBUILD_FOR_LINUX=ON \
+  -DBUILD_EXAMPLES=ON
+cmake --build build --target GLFW-debug
+```
+
+### Running
+
+```sh
+./build/examples/GLFW-debug/GLFW-debug
+```
+
+Move the mouse for the cursor ray; **Space** enables or disables every debug
+primitive. Primitives are created once in local space and placed with
+`Engine::setObjectTransform()`. Disabling releases the engine objects while
+keeping their descriptors, so re-enabling restores them without re-issuing the
+draw calls. See [`docs/DESIGN_DEBUG_RENDERER.md`](../docs/DESIGN_DEBUG_RENDERER.md)
+for the design.
+
 ## GLFW-stress
 
 The stress harness behind `scripts/run-stress.sh` and

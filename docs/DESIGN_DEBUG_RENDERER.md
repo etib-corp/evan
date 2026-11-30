@@ -432,8 +432,10 @@ Properties:
   uploads it into the frame's instance buffer as it already does for every
   scene object.
 - **No `addMesh`, no `updateMeshes`, no `removeObject`** in the steady state.
-- `clear()` and `setEnabled(false)` remove the objects; `setEnabled(true)`
-  recreates them lazily on the next draw.
+- `setEnabled(false)` releases every engine object but keeps its descriptor
+  (shape, colour, last transform); `setEnabled(true)` recreates them from
+  those descriptors, so primitives created through `draw*` come back too.
+  `clear()` forgets them permanently.
 - The cursor ray is recomputed in `beginFrame()` from the most recent cursor
   position and the view that `render()` is about to use, so it does not trail
   one frame behind camera rotation. Hand aims are independent of the view and
@@ -484,7 +486,7 @@ up in profiling.
 | Debug material or its shader cannot be resolved | checked once when the first primitive is created; log an error and create no primitive. A missing debug asset must not throw out of the frame loop. |
 | Debug material's shader ignores instance inputs | checked once when the first primitive is created; log an error explaining that the ray will not move and keep drawing at the origin, or fall back to CPU-transformed vertices. |
 | `BUILD_DEBUG_RENDERER=OFF` | header emits `#error` if included; no debug symbols in the library. |
-| `setEnabled(false)` | primitives are removed, event/frame hooks return immediately. |
+| `setEnabled(false)` | engine objects are released, descriptors kept for re-enable; event/frame hooks return immediately. |
 | Engine destroyed first | `DebugRenderer` must not outlive the engine; documented on the constructor and enforced by declaration order in samples. |
 
 **Decided: use a `friend` declaration and keep the public API unchanged.**
@@ -671,6 +673,21 @@ The six GLFW samples (`linux-base`, `linux-poc`, `macos-base`, `macos-poc`,
 where it works today. `GLFW-stress` may opt out with `debug.setEnabled(false)`
 to keep measurements free of debug draws, which is itself a reason the feature
 must be switchable at runtime.
+
+### 7.3 Dedicated example
+
+[`examples/GLFW-debug`](../examples/GLFW-debug) is the walkthrough for the API.
+It builds on macOS, Linux and Windows from one source and demonstrates:
+
+- a reference cube plus `drawBox()`, three `drawLine()` axis markers and a
+  static `drawRay()` — each created once and placed by a transform;
+- the automatic cursor ray fed from the event callback;
+- the runtime toggle: **Space** calls `setEnabled()`, which releases the engine
+  objects but keeps the primitive descriptors, so re-enabling restores the
+  box, lines and ray without re-issuing the draw calls.
+
+The example is configured only when `BUILD_DEBUG_RENDERER` is on, and is
+documented in `examples/README.md`.
 
 ---
 
@@ -986,6 +1003,8 @@ they are scheduled.
       renderer before measuring.
 - [ ] `README.md` — only if the design docs list is considered a user-facing
       index; otherwise leave it to `docs/`.
+- [x] `examples/GLFW-debug` — dedicated walkthrough (box, lines, static ray,
+      cursor ray, runtime toggle).
 - [x] Doxygen comments on every public `DebugRenderer` member (the project
       builds with `WARN_IF_UNDOCUMENTED`).
 - [x] `./scripts/run-clang-format.sh` and `ctest --output-on-failure` for the

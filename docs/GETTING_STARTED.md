@@ -91,5 +91,8 @@ is off.
 
 ## Next steps
 
+- Run [`examples/GLFW-debug`](../examples/GLFW-debug) for a complete
+  debug-renderer walkthrough (box, lines, static ray, cursor ray and the
+  runtime toggle).
 - Read [How Evan Works](HOW_EVAN_WORKS.md) for the frame lifecycle.
 - Browse the [API reference](https://etib-corp.github.io/evan).

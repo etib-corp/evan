@@ -41,8 +41,15 @@ void evan::DebugRenderer::setEnabled(bool enabled)
 
 	_enabled = enabled;
 
-	if (!enabled) {
-		clear();
+	if (enabled) {
+		for (auto &entry: _primitives) {
+			(void)ensureObject(entry.second);
+		}
+		return;
+	}
+
+	for (auto &entry: _primitives) {
+		releaseObject(entry.second);
 	}
 }
 
@@ -279,7 +286,7 @@ void evan::DebugRenderer::destroyPrimitive(PrimitiveId id)
 		return;
 	}
 
-	_engine.removeObject(nullptr, it->second.objectID);
+	releaseObject(it->second);
 	_primitives.erase(it);
 
 	for (auto &primitive: _channels) {
@@ -291,8 +298,8 @@ void evan::DebugRenderer::destroyPrimitive(PrimitiveId id)
 
 void evan::DebugRenderer::clear()
 {
-	for (const auto &entry: _primitives) {
-		_engine.removeObject(nullptr, entry.second.objectID);
+	for (auto &entry: _primitives) {
+		releaseObject(entry.second);
 	}
 
 	_primitives.clear();
@@ -307,19 +314,17 @@ evan::DebugRenderer::PrimitiveId evan::DebugRenderer::createPrimitive(
 		return kInvalidPrimitive;
 	}
 
-	const std::size_t objectID =
-		_engine.addMesh(meshFor(shape, color), "mesh_material", "mesh");
+	Primitive primitive;
+	primitive.shape = shape;
+	primitive.color = color;
 
-	if (objectID == 0) {
-		this->getLogger().error()
-			<< "Cannot create the debug primitive: the engine rejected the "
-			   "mesh.";
+	if (!ensureObject(primitive)) {
 		return kInvalidPrimitive;
 	}
 
 	const PrimitiveId id = _nextPrimitiveId++;
 
-	_primitives.emplace(id, Primitive { objectID });
+	_primitives.emplace(id, primitive);
 
 	return id;
 }
@@ -349,11 +354,54 @@ void evan::DebugRenderer::applyTransform(PrimitiveId id,
 		return;
 	}
 
+	it->second.transform = transform;
+
+	if (it->second.objectID == 0) {
+		return;
+	}
+
 	if (!_engine.setObjectTransform(it->second.objectID, transform)) {
 		this->getLogger().warning()
 			<< "Cannot move the debug primitive: the engine no longer knows "
 			   "its object.";
 	}
+}
+
+bool evan::DebugRenderer::ensureObject(Primitive &primitive)
+{
+	if (primitive.objectID != 0) {
+		return true;
+	}
+
+	const std::size_t objectID = _engine.addMesh(
+		meshFor(primitive.shape, primitive.color), "mesh_material", "mesh");
+
+	if (objectID == 0) {
+		this->getLogger().error()
+			<< "Cannot create the debug primitive: the engine rejected the "
+			   "mesh.";
+		return false;
+	}
+
+	primitive.objectID = objectID;
+
+	if (!_engine.setObjectTransform(objectID, primitive.transform)) {
+		this->getLogger().warning()
+			<< "Cannot place the debug primitive: the engine no longer knows "
+			   "its object.";
+	}
+
+	return true;
+}
+
+void evan::DebugRenderer::releaseObject(Primitive &primitive)
+{
+	if (primitive.objectID == 0) {
+		return;
+	}
+
+	_engine.removeObject(nullptr, primitive.objectID);
+	primitive.objectID = 0;
 }
 
 const utility::graphic::Mesh &

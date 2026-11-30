@@ -111,11 +111,12 @@ namespace evan
 		/**
 		 * @brief Enables or disables debug drawing.
 		 *
-		 * Disabling destroys every primitive; enabling recreates them lazily
-		 * on the next draw. Keeps the process free of debug geometry while
-		 * disabled.
+		 * Disabling releases the GPU object of every primitive but keeps its
+		 * descriptor (shape, colour, last transform); enabling recreates them
+		 * from those descriptors. Every primitive is restored, including the
+		 * ones created through `drawRay()`/`drawLine()`/`drawBox()`.
 		 *
-		 * @param enabled True to draw debug primitives, false to remove them.
+		 * @param enabled True to draw debug primitives, false to suspend them.
 		 */
 		void setEnabled(bool enabled);
 
@@ -250,10 +251,18 @@ namespace evan
 		};
 
 		/**
-		 * @brief Engine object backing one primitive.
+		 * @brief CPU description of one primitive.
+		 *
+		 * The descriptor outlives a disable/enable cycle: only the engine
+		 * object is released, so the primitive can be recreated at its last
+		 * transform without the caller re-issuing it.
 		 */
 		struct Primitive {
-			std::size_t objectID = 0;
+			std::size_t objectID =
+				0;	  ///< 0 while the primitive is suspended.
+			Shape shape = Shape::Ray;
+			utility::graphic::Color32Bit color { 0, 255, 0, 255 };
+			glm::mat4 transform = glm::mat4(1.0f);
 		};
 
 		static constexpr std::size_t kRayChannelCount = 3;
@@ -278,11 +287,24 @@ namespace evan
 					  float radius, float length);
 
 		/**
-		 * @brief Writes a model matrix to a primitive's engine object.
+		 * @brief Writes a model matrix to a primitive and remembers it.
 		 * @param id Primitive to move.
 		 * @param transform Model matrix.
 		 */
 		void applyTransform(PrimitiveId id, const glm::mat4 &transform);
+
+		/**
+		 * @brief Creates the engine object of a primitive if it has none.
+		 * @param primitive Primitive to materialize.
+		 * @return True when the primitive has a live engine object.
+		 */
+		bool ensureObject(Primitive &primitive);
+
+		/**
+		 * @brief Releases the engine object of a primitive.
+		 * @param primitive Primitive to suspend.
+		 */
+		void releaseObject(Primitive &primitive);
 
 		/**
 		 * @brief Returns the cached unit mesh for a shape and colour.
