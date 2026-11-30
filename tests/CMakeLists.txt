@@ -33,6 +33,10 @@ set(TEST_SOURCES
     sources/test_object_registry.cpp
 )
 
+if(BUILD_DEBUG_RENDERER)
+    list(APPEND TEST_SOURCES sources/test_debug_renderer.cpp)
+endif()
+
 # Fetch GoogleTest
 include(FetchContent)
 FetchContent_Declare(

@@ -34,6 +34,9 @@
 
 #include <evan/glfw/platform/LinuxDesktopPlatform.hpp>
 
+#ifdef EVAN_HAS_DEBUG_RENDERER
+	#include <evan/DebugRenderer.hpp>
+#endif
 #include <evan/Engine.hpp>
 
 #include <utility/graphic/color.hpp>
@@ -308,6 +311,15 @@ int main(void)
 
 	evan::Engine engine(ressourceProvider, platform);
 
+#ifdef EVAN_HAS_DEBUG_RENDERER
+	evan::DebugRenderer debugRenderer(engine);
+
+	engine.setEventCallback(
+		[&debugRenderer](std::shared_ptr<utility::event::Event> &event) {
+			debugRenderer.onEvent(event);
+		});
+#endif
+
 	spawnCubeGrid(engine, meshCount, uniqueMeshes);
 	if (facingQuad) {
 		spawnFacingAwayQuad(engine, quadDoubleSided);
@@ -317,8 +329,14 @@ int main(void)
 
 	while (!platform->shouldClose()) {
 		engine.update();
+#ifdef EVAN_HAS_DEBUG_RENDERER
+		debugRenderer.beginFrame(engine.getView());
+#endif
 		engine.render();
 		engine.pollEvents();
+#ifdef EVAN_HAS_DEBUG_RENDERER
+		debugRenderer.endFrame();
+#endif
 
 		++frame;
 		if (maxFrames != 0 && frame >= maxFrames) {

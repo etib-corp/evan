@@ -6,9 +6,9 @@
 */
 
 #include <typeindex>
-#include <limits>
 #include <cmath>
 #include <map>
+#include <stdexcept>
 
 #include <utility/event/quit_event.hpp>
 #include <utility/event/keyboard_event.hpp>
@@ -596,14 +596,6 @@ void evan::Engine::handleViewportInput(
 			continue;
 		}
 
-		if (auto handMotionEvent =
-				std::dynamic_pointer_cast<utility::event::HandMotionEvent>(
-					event)) {
-			handleHandMotionEvent(handMotionEvent, position, orientation,
-								  100.0f, 0.1f, _deltaTime);
-			continue;
-		}
-
 		if (auto thumbStickEvent =
 				std::dynamic_pointer_cast<utility::event::HandThumbStickEvent>(
 					event)) {
@@ -698,17 +690,6 @@ void evan::Engine::handleMouseMotionEvent(
 	float deltaTime)
 {
 	auto currentPosition = mouseMotionEvent->getPosition();
-	utility::graphic::RayF ray;
-
-	try {
-		ray = getView().viewPointToRay(currentPosition);
-	} catch (const std::out_of_range &exception) {
-		this->getLogger().warning()
-			<< "MouseButton::update: " << exception.what();
-		return;
-	}
-
-	updateDebugRay(ray);
 
 	if (!isRightMouseButtonPressed) {
 		return;
@@ -738,19 +719,6 @@ void evan::Engine::handleMouseMotionEvent(
 		newOrientation.x, newOrientation.y, newOrientation.z, newOrientation.w);
 
 	lastMousePosition = currentPosition;
-}
-
-void evan::Engine::handleHandMotionEvent(
-	const std::shared_ptr<utility::event::HandMotionEvent> &handMotionEvent,
-	utility::graphic::PositionF &position,
-	utility::graphic::OrientationF &orientation, float movementSpeed,
-	float rotationSpeed, float deltaTime)
-{
-	utility::graphic::RayF handRay;
-	handRay.setOrigin(handMotionEvent->getAim().getPosition());
-	handRay.setDirection(
-		handMotionEvent->getAim().getOrientation().getForward());
-	updateDebugRay(handRay);
 }
 
 void evan::Engine::handleThumbStickEvent(
@@ -797,41 +765,6 @@ void evan::Engine::handleThumbStickEvent(
 		}
 		default:
 			break;
-	}
-}
-
-void evan::Engine::updateDebugRay(const utility::graphic::RayF &ray)
-{
-	utility::graphic::Mesh rayMesh =
-		ray.convertToMesh(10.0f, 0.01f, 16, { 0, 255, 0, 255 });
-
-	if (_debugRayObjectID == std::numeric_limits<size_t>::max()) {
-		_debugRayObjectID = this->addMesh(rayMesh, "mesh_material");
-		return;
-	}
-
-	auto renderObject = _renderer->getObject(_debugRayObjectID);
-	if (!renderObject) {
-		// The debug ray object no longer exists. Recreate it.
-		_debugRayObjectID = this->addMesh(rayMesh, "mesh_material");
-		return;
-	}
-
-	if (renderObject->getMeshes().empty()) {
-		return;
-	}
-
-	// The mesh may be shared with another object through the geometry cache,
-	// so go through updateMeshes(): it detaches a shared mesh instead of
-	// overwriting geometry someone else still draws, and drops the cache entry
-	// of a mesh it rewrites in place.
-	std::map<uint32_t, utility::graphic::Mesh> rawObjects;
-
-	rawObjects.emplace(renderObject->getMeshes().front()->getMaterialID(),
-					   rayMesh);
-	if (!renderObject->updateMeshes(rawObjects)) {
-		this->getLogger().warning()
-			<< "Cannot update the debug ray: its topology changed.";
 	}
 }
 

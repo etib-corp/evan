@@ -32,6 +32,7 @@ option(BUILD_DOCS "Build Doxygen documentation" OFF)
 option(BUILD_DOCS_ONLY "Configure only the documentation target" OFF)
 option(BUILD_ALL_DOCS "Build documentation for all libraries" OFF)
 option(BUILD_BENCHMARKS "Build the benchmark harness" OFF)
+option(BUILD_DEBUG_RENDERER "Build the optional debug renderer" ON)
 option(DEV_MODE "Enable development mode" OFF)
 
 if(BUILD_DOCS_ONLY)
@@ -132,6 +133,18 @@ if(NOT BUILD_DOCS_ONLY)
         PRIVATE
             ${EVAN_SOURCES_COMMON}
     )
+
+    # Optional debug visualisation (see docs/DESIGN_DEBUG_RENDERER.md).
+    if(BUILD_DEBUG_RENDERER)
+        target_sources(${PROJECT_NAME}
+            PRIVATE
+                ${EVAN_SOURCES_DEBUG}
+        )
+        target_compile_definitions(${PROJECT_NAME}
+            PUBLIC
+                EVAN_HAS_DEBUG_RENDERER=1
+        )
+    endif()
 
     # 05. Include directories
     target_include_directories(${PROJECT_NAME}

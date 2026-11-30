@@ -1,6 +1,6 @@
 # Design: optional `DebugRenderer` for debug visualisation
 
-Status: proposal (design only — no code in this document)
+Status: implemented (phase 1; phases 2–3 remain future work)
 Scope: evan (`Engine`, `Renderer` interface only, a new optional `DebugRenderer`
 module), build files, tests and the sample programs
 Satisfies: audit finding **A-015** (debug ray creates/destroys GPU buffers in
@@ -282,16 +282,24 @@ namespace evan
         void setHandRay(RayChannel channel,
                         const utility::graphic::RayF &ray);
 
+        [[nodiscard]] std::size_t primitiveCount() const noexcept;
+
         /// Frame hooks: call beginFrame() after Engine::update() and before
         /// Engine::render(), then endFrame() after Engine::pollEvents().
         void beginFrame(const utility::graphic::ViewF &view);
         void endFrame();
 
+        // A default argument cannot name a nested type with a default member
+        // initializer inside the enclosing class definition, so the default
+        // style is a separate overload.
+        PrimitiveId drawRay(const utility::graphic::RayF &ray);
         PrimitiveId drawRay(const utility::graphic::RayF &ray,
-                            const Style &style = {});
+                            const Style &style);
+        PrimitiveId drawLine(const utility::math::Vector3F &from,
+                             const utility::math::Vector3F &to);
         PrimitiveId drawLine(const utility::math::Vector3F &from,
                              const utility::math::Vector3F &to,
-                             const Style &style = {});
+                             const Style &style);
         PrimitiveId drawBox(const utility::math::Vector3F &center,
                             const utility::math::Vector3F &halfExtents,
                             const utility::graphic::Color32Bit &color);
@@ -473,6 +481,7 @@ up in profiling.
 | --------- | -------- |
 | Zero-length / zero-direction / NaN ray | `rayTransform` returns `std::nullopt`; the primitive keeps its previous transform and a rate-limited warning is logged once. |
 | `viewPointToRay()` throws (cursor outside viewport) | same `try/catch` shape as today: log and keep the previous ray. |
+| Debug material or its shader cannot be resolved | checked once when the first primitive is created; log an error and create no primitive. A missing debug asset must not throw out of the frame loop. |
 | Debug material's shader ignores instance inputs | checked once when the first primitive is created; log an error explaining that the ray will not move and keep drawing at the origin, or fall back to CPU-transformed vertices. |
 | `BUILD_DEBUG_RENDERER=OFF` | header emits `#error` if included; no debug symbols in the library. |
 | `setEnabled(false)` | primitives are removed, event/frame hooks return immediately. |
@@ -492,8 +501,12 @@ its shader directly instead of going through a new `Engine` method:
 
 ```cpp
 // Inside DebugRenderer — allowed by the friend declaration.
+// getMaterialID() registers the built-in material on first use, so it must
+// run before sync(); otherwise the material would not be synchronized yet.
 const uint32_t materialID =
     _engine._ressourceProvider->getMaterialID("mesh_material");
+_engine._ressourceManager->sync();
+
 const auto material = _engine._ressourceManager->getMaterial(materialID);
 const auto shader   = material
     ? _engine._ressourceManager->getShader(material->getShaderID())
@@ -511,6 +524,13 @@ Every accessor in that chain already exists and is public on its own class:
 `GPUShader::declaresInstanceInputs()`. The friend declaration therefore adds
 no method, no member and no ABI change; it only avoids duplicating the chain
 behind a new engine-level query.
+
+The order above is not cosmetic. `getMaterialID()` is what registers the
+built-in `mesh_material` and its texture, and `RessourceManager::sync()` only
+uploads what the provider already contains; syncing first leaves the material
+missing. `getMaterialID()` can also throw when the default texture asset is
+absent, which is why the check runs inside the renderer's one-time guard and
+turns a failure into "no debug primitive" instead of a frame-loop exception.
 
 Consequences to keep in mind:
 
@@ -620,20 +640,30 @@ while (!platform->shouldClose()) {
 ```cpp
 evan::Engine engine(ressourceProvider, platform);
 
+#ifdef EVAN_HAS_DEBUG_RENDERER
 evan::DebugRenderer debug(engine);   // optional, build-gated
 engine.setEventCallback(
     [&debug](std::shared_ptr<utility::event::Event> &event) {
         debug.onEvent(event);
     });
+#endif
 
 while (!platform->shouldClose()) {
     engine.update();
+#ifdef EVAN_HAS_DEBUG_RENDERER
     debug.beginFrame(engine.getView());   // retarget the cursor ray
+#endif
     engine.render();
     engine.pollEvents();                 // feeds debug.onEvent()
+#ifdef EVAN_HAS_DEBUG_RENDERER
     debug.endFrame();                    // expire transient primitives
+#endif
 }
 ```
+
+The guards keep `BUILD_EXAMPLES=ON` working with
+`-DBUILD_DEBUG_RENDERER=OFF`: the samples then build exactly as before the
+feature existed, without the ray.
 
 The six GLFW samples (`linux-base`, `linux-poc`, `macos-base`, `macos-poc`,
 `windows-base`, `stress`) and the two OpenXR samples (`linux-base`,
@@ -866,7 +896,7 @@ effect is fewer sources and no define).
 
 ## 13. Phased rollout and acceptance criteria
 
-### Phase 1 — core decoupling (required)
+### Phase 1 — core decoupling (landed)
 
 1. Add `DebugGeometry` (pure builders/transforms) and `DebugRenderer` behind
    `BUILD_DEBUG_RENDERER`.
@@ -935,26 +965,30 @@ so there is no migration work.
 4. **Name — `DebugRenderer`.** Mandated by the issue and used throughout this
    document. `DebugDraw`, `DebugGizmos` and `OverlayRenderer` were considered
    and rejected as suggesting a different scope.
+5. **Runtime default — enabled.** `setEnabled(true)` matches the previous
+   behaviour, so the samples keep the ray now that they wire the renderer.
+   `GLFW-stress` disables it explicitly to keep measurements clean.
 
-### 15.2 Remaining open question
+### 15.2 Remaining open questions
 
-1. **Runtime default.** `setEnabled(true)` matches current behaviour, so the
-   samples keep the ray. Should the samples instead start disabled and expose
-   a key to toggle it, now that runtime control exists?
+None for phase 1. Phase 2 (transient pool) and phase 3 (per-object visibility,
+depth-test-free overlay) are described in §13 and need no decision before
+they are scheduled.
 
 ---
 
 ## 16. Documentation checklist for the implementation PR
 
-- [ ] `docs/ARCHITECTURE.md` — add the optional debug module to the module
-      layout and the `BUILD_DEBUG_RENDERER` line under *Build Variants*.
-- [ ] `docs/GETTING_STARTED.md` — show the `DebugRenderer` wiring in the
-      minimal loop.
-- [ ] `docs/STRESS_TESTING.md` — note that `GLFW-stress` disables the debug
+- [x] `docs/ARCHITECTURE.md` — optional debug module in the module layout and
+      `BUILD_DEBUG_RENDERER` under *Build Variants*.
+- [x] `docs/GETTING_STARTED.md` — `DebugRenderer` wiring in the minimal loop.
+- [x] `docs/STRESS_TESTING.md` — note that `GLFW-stress` disables the debug
       renderer before measuring.
 - [ ] `README.md` — only if the design docs list is considered a user-facing
       index; otherwise leave it to `docs/`.
-- [ ] Doxygen comments on every public `DebugRenderer` member (the project
+- [x] Doxygen comments on every public `DebugRenderer` member (the project
       builds with `WARN_IF_UNDOCUMENTED`).
-- [ ] `./scripts/run-clang-format.sh` and `ctest --output-on-failure` for one
-      GLFW and one OpenXR configuration.
+- [x] `./scripts/run-clang-format.sh` and `ctest --output-on-failure` for the
+      macOS GLFW configuration, with `BUILD_DEBUG_RENDERER` both `ON` (400
+      tests) and `OFF` (390 tests). The OpenXR configuration was not built on
+      this host.

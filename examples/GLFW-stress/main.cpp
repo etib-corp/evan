@@ -69,6 +69,9 @@
 	#error "GLFW-stress has no desktop platform for this operating system"
 #endif
 
+#ifdef EVAN_HAS_DEBUG_RENDERER
+	#include <evan/DebugRenderer.hpp>
+#endif
 #include <evan/Engine.hpp>
 
 #include <utility/graphic/color.hpp>
@@ -986,6 +989,18 @@ int main(int argc, char **argv)
 
 	const auto initStart = std::chrono::steady_clock::now();
 	evan::Engine engine(ressourceProvider, platform);
+
+#ifdef EVAN_HAS_DEBUG_RENDERER
+	evan::DebugRenderer debugRenderer(engine);
+
+	// Debug draws must not skew the measurements.
+	debugRenderer.setEnabled(false);
+
+	engine.setEventCallback(
+		[&debugRenderer](std::shared_ptr<utility::event::Event> &event) {
+			debugRenderer.onEvent(event);
+		});
+#endif
 	const auto initEnd = std::chrono::steady_clock::now();
 
 	engine.setInstancingEnabled(configuration.instancing);
@@ -1017,8 +1032,14 @@ int main(int argc, char **argv)
 		const auto frameStart = std::chrono::steady_clock::now();
 
 		engine.update();
+#ifdef EVAN_HAS_DEBUG_RENDERER
+		debugRenderer.beginFrame(engine.getView());
+#endif
 		engine.render();
 		engine.pollEvents();
+#ifdef EVAN_HAS_DEBUG_RENDERER
+		debugRenderer.endFrame();
+#endif
 
 		const auto frameEnd = std::chrono::steady_clock::now();
 		const double elapsedMs =

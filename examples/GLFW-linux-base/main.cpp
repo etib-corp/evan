@@ -25,6 +25,9 @@
 
 #include <evan/glfw/platform/LinuxDesktopPlatform.hpp>
 
+#ifdef EVAN_HAS_DEBUG_RENDERER
+	#include <evan/DebugRenderer.hpp>
+#endif
 #include <evan/Engine.hpp>
 
 #include <utility/graphic/color.hpp>
@@ -92,6 +95,15 @@ int main(void)
 
 	evan::Engine engine(ressourceProvider, platform);
 
+#ifdef EVAN_HAS_DEBUG_RENDERER
+	evan::DebugRenderer debugRenderer(engine);
+
+	engine.setEventCallback(
+		[&debugRenderer](std::shared_ptr<utility::event::Event> &event) {
+			debugRenderer.onEvent(event);
+		});
+#endif
+
 	auto cubePrimitive = std::make_shared<utility::graphic::Primitive>(
 		std::vector<utility::graphic::Mesh> { buildWhiteCubeMesh() });
 	engine.createObject(cubePrimitive);
@@ -109,8 +121,14 @@ int main(void)
 
 	while (!platform->shouldClose()) {
 		engine.update();
+#ifdef EVAN_HAS_DEBUG_RENDERER
+		debugRenderer.beginFrame(engine.getView());
+#endif
 		engine.render();
 		engine.pollEvents();
+#ifdef EVAN_HAS_DEBUG_RENDERER
+		debugRenderer.endFrame();
+#endif
 	}
 	return 0;
 }

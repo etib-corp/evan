@@ -31,6 +31,9 @@
 
 #include <openxr/openxr_platform.h>
 
+#ifdef EVAN_HAS_DEBUG_RENDERER
+	#include <evan/DebugRenderer.hpp>
+#endif
 #include <evan/Engine.hpp>
 #include <iostream>
 
@@ -126,6 +129,15 @@ void android_main(struct android_app *android_app)
 	// Initialize Evan engine
 	evan::Engine engine(ressourceProvider, xrPlatform);
 
+#ifdef EVAN_HAS_DEBUG_RENDERER
+	evan::DebugRenderer debugRenderer(engine);
+
+	engine.setEventCallback(
+		[&debugRenderer](std::shared_ptr<utility::event::Event> &event) {
+			debugRenderer.onEvent(event);
+		});
+#endif
+
 	std::shared_ptr<utility::graphic::Primitive> cubePrimitive =
 		std::make_shared<utility::graphic::Primitive>(
 			std::vector<utility::graphic::Mesh> { buildWhiteCubeMesh() });
@@ -153,8 +165,14 @@ void android_main(struct android_app *android_app)
 
 		// Application lifecycle
 		engine.update();
+#ifdef EVAN_HAS_DEBUG_RENDERER
+		debugRenderer.beginFrame(engine.getView());
+#endif
 		engine.render();
 		engine.pollEvents();
+#ifdef EVAN_HAS_DEBUG_RENDERER
+		debugRenderer.endFrame();
+#endif
 	}
 }
 }

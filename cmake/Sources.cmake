@@ -30,6 +30,12 @@ set(EVAN_SOURCES_COMMON
     sources/ViewSet.cpp
 )
 
+# Optional debug renderer. Compiled only when BUILD_DEBUG_RENDERER is ON.
+set(EVAN_SOURCES_DEBUG
+    sources/DebugGeometry.cpp
+    sources/DebugRenderer.cpp
+)
+
 # OpenXR sources. The Android platform file is only compiled for Android.
 set(EVAN_SOURCES_OPENXR
     sources/openxr/IXrPlatform.cpp
