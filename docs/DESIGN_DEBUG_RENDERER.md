@@ -38,10 +38,12 @@ documents every file, behaviour and build-matrix consequence of doing so.
 | D1 | How do we get per-object transforms? | **Reuse what exists.** The renderer already uploads one model matrix per object through the per-view instance buffer. No push constants, no per-object UBO, no shader change. |
 | D2 | Where does debug drawing live? | A new standalone `evan::DebugRenderer` (`headers/evan/DebugRenderer.hpp`, `sources/DebugRenderer.cpp`) built only on `Engine`'s public API. |
 | D3 | How is it switched on/off? | Build-time `BUILD_DEBUG_RENDERER` (default `ON`) exporting the public define `EVAN_HAS_DEBUG_RENDERER`, plus runtime `setEnabled(bool)`. |
-| D4 | What happens to `Engine`? | `updateDebugRay()`, `_debugRayObjectID` and `handleHandMotionEvent()` are deleted; `handleMouseMotionEvent()` keeps only camera rotation. `Engine` no longer knows that debug drawing exists. |
+| D4 | What happens to `Engine`? | `updateDebugRay()`, `_debugRayObjectID` and `handleHandMotionEvent()` are deleted; `handleMouseMotionEvent()` keeps only camera rotation. The engine retains no debug logic and no debug state — only the `friend class DebugRenderer;` declaration (D9). |
 | D5 | How does the ray reach `DebugRenderer`? | The application forwards input events through the existing `utility::Engine::setEventCallback()`; `DebugRenderer` turns cursor position / hand aim into transforms. No hooks, no observers, no callbacks inside `Engine`. |
 | D6 | What geometry does `DebugRenderer` keep? | One unit primitive per (shape, colour), stored in local space and placed with a model matrix. Vertex data is written once at creation. |
 | D7 | How are primitives hidden? | Removal at `endFrame()` / `setEnabled(false)` in phases 1–2. A per-object `visible` flag is a phase-3 optimisation only if transient primitives are actually added. |
+| D8 | How are debug colours stored? | **Baked into the mesh vertices.** Arbitrary colours are allowed; one cached mesh per `(shape, colour)` pair, no palette restriction. |
+| D9 | How is the instance-input shader capability checked? | A `friend class DebugRenderer;` declaration inside `Engine`. `DebugRenderer` reads `RessourceManager`/`GPUShader` internals directly, so no public API is added. |
 
 ---
 
@@ -220,7 +222,7 @@ entirely.
 | ----- | ----------------------------- | --- |
 | Application / sample | yes | decides whether to construct `DebugRenderer` and forward events |
 | `DebugRenderer` | yes | owns the feature |
-| `Engine` | **no** | must stay free of debug-only state and allocations |
+| `Engine` | **no** | must stay free of debug-only state and allocations. Its only trace of the feature is `friend class DebugRenderer;`, which adds no member, no include and no runtime cost. |
 | `Renderer` | **no** (only generic `RenderObject` transforms/visibility) | debug content is ordinary scene content to it |
 | `Frame` / shaders | **no** | the instance-matrix contract is unchanged |
 
@@ -313,6 +315,10 @@ Notes:
   in `main()` guarantees.
 - The class never touches Vulkan types; its only GPU operations are
   `Engine::addMesh`, `Engine::setObjectTransform` and `Engine::removeObject`.
+- `Engine` grants `friend class DebugRenderer;` in its private section so the
+  one-time instance-input validation in §5.7 can read the resource manager
+  without adding a public method. That friend declaration is the *only* line
+  the engine gains for this feature.
 
 ### 5.2 Primitive model: local-space geometry + transform
 
@@ -369,9 +375,13 @@ so that one mesh serves every ray, colour aside.
   `mesh.frag` outputs `fragColor`. The renderer's hard-coded white fragment
   push constant is not used by that shader, and wiring a per-object colour
   through push constants is out of scope.
-- One mesh is generated per `(shape, colour)` pair. `GeometryCache` shares the
-  GPU buffers between primitives with identical content, so the common case
-  (several green rays) costs one buffer set.
+- **Decided: arbitrary colours are baked into the mesh.** There is no fixed
+  palette. One mesh is generated per `(shape, colour)` pair, and
+  `GeometryCache` shares the GPU buffers between primitives with identical
+  content, so the common case (several green rays) costs one buffer set. The
+  cache grows per distinct colour/shape actually used, which is bounded by the
+  application's debug colours and is the accepted trade-off for an
+  unrestricted API.
 - Primitives are drawn with `engine.addMesh(mesh, "mesh_material", "mesh")`
   for the reason in §2.3. The mesh shader has no texture dependency, so the
   material's texture is bound but unused.
@@ -468,14 +478,51 @@ up in profiling.
 | `setEnabled(false)` | primitives are removed, event/frame hooks return immediately. |
 | Engine destroyed first | `DebugRenderer` must not outlive the engine; documented on the constructor and enforced by declaration order in samples. |
 
-For the shader check, the smallest addition is a query on `Renderer`
-(e.g. `bool materialUsesInstanceInputs(uint32_t materialID) const`) that
-resolves the material's shader and returns
-`GPUShader::declaresInstanceInputs()`. `DebugRenderer` calls it once through
-`Engine` (a thin pass-through). If adding public API is not acceptable, a
-`friend class DebugRenderer;` declaration inside `Engine` gives the same access
-without exposing a method — at the cost of an engine-internal coupling. The
-public query is the recommended option.
+**Decided: use a `friend` declaration and keep the public API unchanged.**
+
+`Engine` gains exactly one line in its private section:
+
+```cpp
+// headers/evan/Engine.hpp, private section
+friend class DebugRenderer;
+```
+
+When the first primitive is created, `DebugRenderer` resolves the material and
+its shader directly instead of going through a new `Engine` method:
+
+```cpp
+// Inside DebugRenderer — allowed by the friend declaration.
+const uint32_t materialID =
+    _engine._ressourceProvider->getMaterialID("mesh_material");
+const auto material = _engine._ressourceManager->getMaterial(materialID);
+const auto shader   = material
+    ? _engine._ressourceManager->getShader(material->getShaderID())
+    : nullptr;
+
+if (!shader || !shader->declaresInstanceInputs()) {
+    // Log once: this application's mesh shader ignores the instance matrix,
+    // so the debug transform will have no visible effect.
+}
+```
+
+Every accessor in that chain already exists and is public on its own class:
+`RessourceProvider::getMaterialID()`, `RessourceManager::getMaterial()`,
+`GPUMaterial::getShaderID()`, `RessourceManager::getShader()` and
+`GPUShader::declaresInstanceInputs()`. The friend declaration therefore adds
+no method, no member and no ABI change; it only avoids duplicating the chain
+behind a new engine-level query.
+
+Consequences to keep in mind:
+
+- `DebugRenderer` may touch `Engine::_ressourceProvider`, `_ressourceManager`
+  and, if ever needed, `_renderer`; it must not touch `_swapchainContext` or
+  platform state.
+- The friend declaration introduces the name `DebugRenderer` in `Engine.hpp`.
+  No include is added, so `Engine` still does not depend on the debug header at
+  compile time.
+- The access is one-way and documented here; if more debug features need engine
+  internals later, that is the signal to introduce a proper interface rather
+  than widening the friend access.
 
 ---
 
@@ -487,6 +534,8 @@ public query is the recommended option.
   protected member section.
 - Remove the `updateDebugRay()` declaration and documentation.
 - Remove the `handleHandMotionEvent()` declaration.
+- Add `friend class DebugRenderer;` to the private section. This is the only
+  line the feature adds to `Engine.hpp`.
 - Update the `handleMouseMotionEvent()` documentation: it now only rotates the
   camera.
 - No other public signature changes.
@@ -603,9 +652,9 @@ must be switchable at runtime.
 option(BUILD_DEBUG_RENDERER "Build the optional debug renderer" ON)
 ```
 
-Default `ON` preserves the current out-of-the-box behaviour (the samples keep
-drawing the ray) and keeps `ctest` coverage of the geometry helpers. Release
-packaging passes `-DBUILD_DEBUG_RENDERER=OFF`.
+**Decided: default `ON`.** It preserves the current out-of-the-box behaviour
+(the samples keep drawing the ray) and keeps `ctest` coverage of the geometry
+helpers. Release packaging passes `-DBUILD_DEBUG_RENDERER=OFF`.
 
 In the target configuration block:
 
@@ -710,9 +759,9 @@ make the "no" answers explicit.
 | Module area | Impact | Details |
 | ----------- | ------ | ------- |
 | **Evan** (public API) | low | one new optional class/header; private members removed from `Engine` |
-| **Engine** | medium | debug ray, debug member and the hand-motion handler removed; input path simplified |
+| **Engine** | medium | debug ray, debug member and the hand-motion handler removed; input path simplified; one `friend class DebugRenderer;` added to the private section |
 | **Platform (GLFW / OpenXR)** | none | `pollEvents()` and the view-offset logic are untouched; backends are unaware of the feature |
-| **Renderer** | none (recommended) / low (optional shader query) | transform path already exists; only the optional `materialUsesInstanceInputs()` guard would touch it |
+| **Renderer** | none | transform path already exists; the instance-input capability is read through the `Engine` friend access (§5.7), not through a new `Renderer` method |
 | **Device / DeviceContext** | none | geometry cache and buffer lifetime unchanged |
 | **Swapchain / Swapchain Context** | none | irrelevant to debug geometry |
 | **Event** | none | only consumes existing `MouseMotionEvent` / `HandMotionEvent` |
@@ -869,22 +918,29 @@ so there is no migration work.
 
 ---
 
-## 15. Open questions
+## 15. Decisions and remaining open questions
 
-1. **Build default.** `ON` preserves today's visible ray; `OFF` is a cleaner
-   default for release artifacts. Recommendation: `ON` in this repository and
-   `-DBUILD_DEBUG_RENDERER=OFF` in packaging.
-2. **Runtime default.** `setEnabled(true)` matches current behaviour. Should
-   the samples start with it disabled and let the user toggle it with a key?
-3. **Shader guard.** Add the public `materialUsesInstanceInputs()` query
-   (§5.7) or use a `friend` declaration inside `Engine` and keep the API
-   surface unchanged?
-4. **Colour palette.** Bake arbitrary colours into meshes (simple, grows the
-   geometry cache per colour) or restrict `DebugRenderer` to a small fixed
-   palette (predictable memory, less flexible)?
-5. **Name.** `DebugRenderer` matches the issue; `DebugDraw`, `DebugGizmos`
-   and `OverlayRenderer` were considered and rejected because they suggest a
-   different scope.
+### 15.1 Decisions taken
+
+1. **Build default — `ON`.** The option stays enabled in this repository;
+   release packaging turns it off explicitly with
+   `-DBUILD_DEBUG_RENDERER=OFF` (§8.1).
+2. **Colour storage — bake arbitrary colours into the meshes.** No fixed
+   palette; the geometry cache grows per distinct `(shape, colour)` pair,
+   which is the accepted cost of an unrestricted API (§5.3).
+3. **Shader guard — `friend class DebugRenderer;` inside `Engine`.** The
+   public API and ABI stay unchanged; `DebugRenderer` resolves
+   `RessourceManager`/`GPUShader` directly for the one-time
+   `declaresInstanceInputs()` check (§5.7).
+4. **Name — `DebugRenderer`.** Mandated by the issue and used throughout this
+   document. `DebugDraw`, `DebugGizmos` and `OverlayRenderer` were considered
+   and rejected as suggesting a different scope.
+
+### 15.2 Remaining open question
+
+1. **Runtime default.** `setEnabled(true)` matches current behaviour, so the
+   samples keep the ray. Should the samples instead start disabled and expose
+   a key to toggle it, now that runtime control exists?
 
 ---
 
