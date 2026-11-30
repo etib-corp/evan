@@ -500,7 +500,10 @@ Reading:
   the issue anticipated, but the per-draw cost is inside 3.0 µs and 50 % of a
   120 Hz frame (4.17 ms) holds 1667 draws in the reference configuration and
   ≈8500 in the control, both above the workload's 1000. GPU-driven multi-draw
-  stays a design note.
+  stays a design note. Re-checked on 2026-11-30 (v2026.4.14) with the same
+  harness: 2.28 µs/draw in the reference and 0.30 µs in the control, ≈1830
+  and ≈13 900 draws inside the 4.17 ms budget — unchanged verdict
+  ([`POC_RESULTS_P3.md`](POC_RESULTS_P3.md) §11).
 
 Decision against the trigger table, refreshed:
 

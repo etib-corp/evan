@@ -513,7 +513,7 @@ dominating. `recenc` does dominate (1.72 of 2.50 ms in the reference, 0.28 of
 target: 2.50 µs/draw in the reference and 0.49 µs in the control, and 50 % of
 a 120 Hz frame (4.17 ms) holds 1667 draws in the reference configuration and
 ≈8500 in the control, both above the 1000 draws of the workload. GPU-driven
-multi-draw stays a design note.
+multi-draw stays a design note; §11 re-checks the gate on the current tree.
 
 ### 10.5 Caveats
 
@@ -542,3 +542,77 @@ multi-draw stays a design note.
   build. §10.2 now bounds the engine-side recording cost well enough to keep
   serial recording deferred (§4 of the design), but the per-view number is
   still the only input that closes the trigger.
+
+## 11. Trigger re-check for #179 (2026-11-30)
+
+#179 (GPU-driven multi-draw for content that cannot batch by instancing) is
+gated on the distinct-geometry workload *still* spending more than 3.0 µs of
+`rec` per draw, or on a 50 % recording budget at the target refresh covering
+fewer draws than the scene, *with* `recenc` dominating. §10 evaluated that
+gate in its own session; this section re-measures it on the tree that follows
+it (`42efd16`, v2026.4.14) to confirm the verdict, because it is the last
+open draw-submission decision.
+
+**Method.** `scripts/run-poc.sh --unique-meshes` with `EVAN_POC_MESHES=1000`,
+420 frames per run, 2 warm-up windows dropped, 5 kept windows, 800×600,
+`EVAN_STATS_INTERVAL=60`. Reference = `build/`, Debug with
+`VK_LAYER_KHRONOS_validation`; control = `build-release/`, Release, no
+validation layer (`NDEBUG`), configured as in `docs/PROFILING.md`. Apple M3,
+macOS 27.2.1 (26B131); host load average 4.2–6.1 (1 min) during the runs, so
+the absolutes are load-inflated like §10's and only the ratios transfer.
+
+| configuration | `rec` (ms) | `rec`/draw (µs) | `recbuild` (ms) | `recenc` (ms) | `recenc` share | `draws` | `pso`/`ds` |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| reference (Debug + validation) | 2.28 | 2.28 | 0.56 | 1.58 | 69.4 % | 1001 | 2 / 2 |
+| control (Release) | 0.30 | 0.30 | 0.11 | 0.16 | 54.7 % | 1001 | 2 / 2 |
+
+Per-window spread over the five kept windows:
+
+| configuration | `rec` (ms) | `rec`/draw (µs) | `recenc` (ms) | `recbuild` (ms) |
+| --- | --- | --- | --- | --- |
+| reference | 2.20–2.85 | 2.20–2.85 | 1.52–2.00 | 0.56–0.60 |
+| control | 0.22–0.39 | 0.22–0.39 | 0.12–0.26 | 0.09–0.13 |
+
+`draws` reads 1001 and `pso`/`ds` 2 in every window of both runs: the
+debug-ray object registered (the pointer sat inside the window for the whole
+run), as in §10.5. The per-draw values use the measured 1001 draws, so they
+do not depend on it. Both numbers land inside §10.3's spread for the same
+workload (control 0.30–0.52 ms, reference 2.45–2.86 ms; the reference run
+here is one window below that range), so they read as the same engine, not as
+a change. The control's `recbuild` share of 36.7 % is a consequence of
+`recenc` shrinking, not of `recbuild` growing (0.11 ms here against 0.56 ms
+in the reference); the 25 % criterion of #176 was written against the
+reference configuration.
+
+Trigger evaluation against #179's conditions (50 % of a 120 Hz frame is
+4.17 ms):
+
+| condition | threshold | measured | verdict |
+| --- | --- | --- | --- |
+| `rec` per draw, distinct N=1000 | > 3.0 µs | 2.28 µs reference, 0.30 µs control (worst window 2.85) | not met |
+| 50 % recording budget at 120 Hz | below the scene's 1000 draws | ≈1830 draws reference (≈1460 at the worst window), ≈13 900 control | not met |
+| `recenc` dominates `rec` | yes | 69 % reference, 55 % control | met |
+
+**What the GPU changes and what it does not.** `rec`, `recbuild` and
+`recenc` are CPU time and never touch the device, so the integrated M3 cannot
+move them; if anything, MoltenVK translating every `vkCmd*` makes the
+control's 0.30 µs/draw an upper bound against a native driver, not a lower
+one. Only `pass0` is GPU time: it reads 0.55 ms at N=100 and 0.69 ms at
+N=1000 in the control, i.e. at this draw count the pass is already the larger
+measured term, though between the two counts it grows ~0.16 µs per draw
+against the recorder's ~0.27 µs, and the ~0.1 ms timer step plus the fixed
+render-pass prologue dominate its mean (see §10.5). A discrete GPU would
+lower `pass0`, and a native driver would likely lower `rec` as well, so it
+moves the workload further from the trigger rather than closer; it is the
+right machine for the recorder-vs-GPU saturation claim and for the
+`VK_EXT_multi_draw` support matrix, not for re-deciding the 1000-draw
+verdict.
+
+Two of the three conditions fail, so **the trigger did not fire and #179
+stays a design note**; nothing is implemented here. It reopens when real
+content needs more than ≈1830 draws inside half a 120 Hz frame in the
+reference configuration (≈13 900 in the control), or when the per-draw cost
+climbs back above 3.0 µs. The three candidate designs (geometry arena +
+`VK_EXT_multi_draw`, bindless vertex pulling, static mesh baking), the
+`VK_EXT_multi_draw` support matrix and the extension/fallback rule remain in
+the issue.
