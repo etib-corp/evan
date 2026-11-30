@@ -249,8 +249,9 @@ void evan::GPUTexture::createSampler(const ADeviceBackend &deviceBackend,
 
 	// Enforce the hardware anisotropy limit for every sampler configuration.
 	if (samplerInfo.anisotropyEnable == VK_TRUE) {
-		samplerInfo.maxAnisotropy = (std::min)(
-			samplerInfo.maxAnisotropy, properties.limits.maxSamplerAnisotropy);
+		samplerInfo.maxAnisotropy =
+			(std::min)(samplerInfo.maxAnisotropy,
+					   properties.limits.maxSamplerAnisotropy);
 	}
 
 	if (vkCreateSampler(deviceBackend.getDevice(), &samplerInfo, nullptr,
