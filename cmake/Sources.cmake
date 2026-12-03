@@ -9,6 +9,7 @@ set(EVAN_SOURCES_COMMON
     sources/ASwapchainContext.cpp
     sources/ASwapchainImage.cpp
     sources/DeviceContext.cpp
+    sources/DeferredDeletionQueue.cpp
     sources/Engine.cpp
     sources/Error.cpp
     sources/Frame.cpp

@@ -49,6 +49,14 @@ sequenceDiagram
     end
 ```
 
+`GPUMaterial` replaces its descriptor sets and textures when the CPU-side
+material changes. Command buffers already submitted may still reference the
+old ones, so `GPUMaterial::update()` hands them to the renderer's
+`DeferredDeletionQueue` instead of releasing them immediately. The queue
+releases them — descriptor sets before the textures they bind — once every
+frame slot has completed a frame after the update, which covers the command
+buffer that was in flight on each slot.
+
 ## Build Variants
 
 - `BUILD_FOR_GLFW` enables desktop platform support.
