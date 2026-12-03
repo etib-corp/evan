@@ -607,6 +607,17 @@ namespace evan
 		std::shared_ptr<RessourceManager> _ressourceManager;
 
 		private:
+
+		/**
+		 * @brief The pending AR enabled state.
+		 */
+		bool _pendingAREnabled = false;
+
+		/**
+		 * @brief Whether the AR state has changed since the last frame.
+		 */
+		bool _arDirty		   = false;
+
 		/**
 		 * @brief Last successfully applied AR state.
 		 *
