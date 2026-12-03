@@ -9,9 +9,31 @@ android {
         }
     }
 
+    flavorDimensions += "device"
+
+    productFlavors {
+        create("quest") {
+            dimension = "device"
+        }
+        create("pico") {
+            dimension = "device"
+        }
+    }
+
+    sourceSets {
+        getByName("main") {
+            assets.srcDirs("assets")
+            manifest.srcFile("AndroidManifest.xml")
+        }
+
+        getByName("pico") {
+            manifest.srcFile("AndroidManifest-pico.xml")
+        }
+    }
+
     defaultConfig {
         applicationId = "com.evan.evan_android"
-        minSdk = 32
+        minSdk = 29
         targetSdk = 36
         versionCode = 1
         versionName = "1.0"
