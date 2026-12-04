@@ -219,6 +219,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `GPUMaterial::update()` freed its descriptor sets three times in a row:
+  once unguarded before the new textures were built, once through the guarded
+  `freeDescriptorSets()` (a no-op by then), and once unguarded afterwards.
+  The last call passed an empty set list to `vkFreeDescriptorSets()`
+  (`VUID-vkFreeDescriptorSets-descriptorSetCount-arraylength`: the count must
+  be greater than 0), and the first one freed sets while a submitted command
+  buffer could still reference them
+  (`VUID-vkFreeDescriptorSets-pDescriptorSets-00358`). The update now hands
+  the previous sets and textures to the renderer's new
+  `DeferredDeletionQueue`, which releases them — sets before the textures they
+  bind — once the frames that may reference them have completed.
 - Desktop shutdown could abort the process with an uncaught
   `std::system_error: mutex lock failed`. `DesktopSwapchainImage` never
   captured the logical device, so its `cleanup()` returned early and the
