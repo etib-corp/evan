@@ -459,6 +459,26 @@ evan::Error evan::Engine::render()
 {
 	this->getLogger().info() << "Starting render process...";
 
+	if (_arDirty) {
+		const Error result = _platform->setAREnabled(_pendingAREnabled);
+
+		if (result == Error::Ok) {
+			_arEnabled = _pendingAREnabled;
+			_arDirty   = false;
+			if (_renderer != nullptr) {
+				_renderer->setTransparentBackground(_arEnabled);
+			}
+			this->getLogger().info()
+				<< "AR toggle applied: " << (_arEnabled ? "on" : "off");
+		} else if (result == Error::NotReady) {
+			// Session not running yet: keep the request and retry next frame.
+		} else {
+			_arDirty = false;
+			this->getLogger().warning()
+				<< "AR toggle failed at the frame boundary.";
+		}
+	}
+
 	return _renderer->drawFrame(*_deviceContext, *_swapchainContext);
 }
 
@@ -484,16 +504,18 @@ evan::Error evan::Engine::setAREnabled(bool enabled)
 	}
 
 	// The platform is the source of truth: desktop builds and runtimes
-	// without AR support refuse the request here without side effects.
-	if (enabled && !_platform->isARSupported()) {
+	// without AR support refuse the request here without side effects. A
+	// disable request is still accepted when AR was enabled before the
+	// capability disappeared, so the subsystem can be stopped cleanly.
+	if (!_platform->isARSupported() && (enabled || !_arEnabled)) {
 		return Error::Unsupported;
 	}
 
-	const Error result = _platform->setAREnabled(enabled);
-	if (result == Error::Ok) {
-		_arEnabled = enabled;
-	}
-	return result;
+	_pendingAREnabled = enabled;
+	_arDirty		  = true;
+	this->getLogger().info()
+		<< "AR toggle queued: " << (enabled ? "on" : "off");
+	return Error::Ok;
 }
 
 void evan::Engine::pollEvents()
@@ -503,9 +525,10 @@ void evan::Engine::pollEvents()
 	utility::event::QuitEvent::Factory quitEventFactory;
 	auto events = _platform->pollEvents(*_deviceContext->getDeviceBackend());
 
-	// The view offset moves the viewer without moving the raw tracking space,
-	// so tracked hands must be offset by the same amount to stay attached to
-	// the virtual body (and keep the debug ray aligned with the hand).
+	// The view offset moves the viewer without moving the raw tracking
+	// space, so tracked hands must be offset by the same amount to stay
+	// attached to the virtual body (and keep the debug ray aligned with the
+	// hand).
 	const auto &viewOffset = _swapchainContext->getViewOffset();
 	for (auto &event: events) {
 		if (auto handMotionEvent =

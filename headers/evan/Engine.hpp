@@ -607,6 +607,40 @@ namespace evan
 
 		private:
 		/**
+		 * @brief AR state requested by the application for the next frame.
+		 *
+		 * This is a staged value, not the currently active state. It is written
+		 * only by Engine::setAREnabled() and is applied at the start of
+		 * Engine::render(), before the frame is recorded. That guarantees the
+		 * OpenXR passthrough start/stop never happens in the middle of a frame.
+		 *
+		 * If the application requests several toggles before the next frame,
+		 * only the latest value is kept: the flag is a coalescing request, not
+		 * a queue.
+		 *
+		 * @see Engine::setAREnabled, _arDirty, _arEnabled
+		 */
+		bool _pendingAREnabled = false;
+
+		/**
+		 * @brief Whether _pendingAREnabled still needs to be applied.
+		 *
+		 * Set by Engine::setAREnabled(). Cleared once the platform accepts the
+		 * request and _arEnabled plus the renderer transparent-background flag
+		 * have been updated.
+		 *
+		 * If applying returns Error::NotReady (the OpenXR session is not
+		 * running yet), the flag stays set and the request is retried at the
+		 * next frame.
+		 *
+		 * This flag is only driven by the public Engine::setAREnabled() API. No
+		 * action, input event, or engine-internal path may set it.
+		 *
+		 * @see Engine::setAREnabled, Engine::render, _pendingAREnabled
+		 */
+		bool _arDirty = false;
+
+		/**
 		 * @brief Last successfully applied AR state.
 		 *
 		 * The engine mirrors the platform state so isAREnabled() never reports

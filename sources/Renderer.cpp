@@ -8,6 +8,7 @@
 #include "evan/Renderer.hpp"
 
 #include "evan/Bounds.hpp"
+#include "evan/DeferredDeletionQueue.hpp"
 #include "evan/Frustum.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -283,6 +284,12 @@ namespace evan
 
 		///< Material generation both caches above were resolved for.
 		uint64_t materialGeneration = 0;
+
+		///< Descriptor sets and textures replaced by a material update, kept
+		///< until every frame slot that may still reference them has
+		///< completed a frame.
+		evan::DeferredDeletionQueue deferredDeletions { static_cast<uint32_t>(
+			MAX_FRAMES_IN_FLIGHT) };
 	};
 }	 // namespace evan
 
@@ -306,12 +313,14 @@ evan::Renderer::Renderer(std::shared_ptr<DeviceContext> deviceContext,
 												  : "counter-clockwise")
 		<< ").";
 
+	// The scratch also owns the deferred deletion queue, which a material
+	// update performed during the synchronization below may already use.
+	_drawScratch = std::make_unique<DrawListScratch>();
+
 	_ressourceManager->sync();
 	this->_currentFrameIndex = 0;
 
 	this->getLogger().info() << "Current frame index: " << _currentFrameIndex;
-
-	_drawScratch = std::make_unique<DrawListScratch>();
 
 	this->createDescriptorSetLayout(
 		deviceContext->getDeviceBackend()->getDevice());
@@ -370,6 +379,12 @@ void evan::Renderer::destroy(VkDevice device)
 {
 	this->getLogger().info() << "Destroying Renderer resources...";
 
+	// The device is idle at this point (see Engine's teardown), so every
+	// deferred release can run now. This has to happen before the descriptor
+	// pool is destroyed: the pending sets were allocated from it.
+	this->getLogger().info() << "Releasing deferred GPU resources...";
+	_drawScratch->deferredDeletions.flushAll();
+
 	this->getLogger().info() << "Destroying render objects...";
 	_objects.forEach(
 		[device](std::size_t, const std::shared_ptr<RenderObject> &object) {
@@ -411,6 +426,40 @@ void evan::Renderer::destroy(VkDevice device)
 	for (const auto &frame: _frames) {
 		frame->destroy(device);
 	}
+}
+
+void evan::Renderer::deferMaterialCleanup(
+	std::vector<VkDescriptorSet> descriptorSets,
+	VkDescriptorPool descriptorPool,
+	std::vector<std::shared_ptr<GPUTexture>> textures) const
+{
+	if (descriptorSets.empty() && textures.empty()) {
+		return;
+	}
+
+	_drawScratch->deferredDeletions.enqueue(
+		[this, descriptorSets = std::move(descriptorSets), descriptorPool,
+		 textures = std::move(textures)]() {
+			VkDevice device = _deviceContext->getDeviceBackend()->getDevice();
+
+			// Free the sets before the textures they bind are destroyed.
+			if (!descriptorSets.empty() && descriptorPool != VK_NULL_HANDLE) {
+				vkFreeDescriptorSets(
+					device, descriptorPool,
+					static_cast<uint32_t>(descriptorSets.size()),
+					descriptorSets.data());
+			}
+			for (const auto &texture: textures) {
+				if (texture) {
+					texture->destroy(device);
+				}
+			}
+		});
+}
+
+void evan::Renderer::flushDeferredDeletions()
+{
+	_drawScratch->deferredDeletions.onSlotCompleted(_currentFrameIndex);
 }
 
 size_t evan::Renderer::addObject(std::shared_ptr<RenderObject> object)
@@ -515,6 +564,10 @@ evan::Error evan::Renderer::drawFrame(const DeviceContext &deviceContext,
 	// The submissions that wrote this frame slot's timestamp queries have
 	// completed now; fold them into the statistics without blocking.
 	this->readGpuTimestamps(frame);
+
+	// This slot's previous use cannot be in flight anymore: one more frame
+	// slot has completed for every resource in the deferred deletion queue.
+	this->flushDeferredDeletions();
 
 	// Flatten the registered meshes into the frame scratch once: the vectors
 	// keep their capacity across frames and raw pointers avoid copying every
@@ -1364,8 +1417,12 @@ void evan::Renderer::recordCommandBuffer(
 	renderPassInfo.renderArea.extent = swapChainExtent;
 
 	std::array<VkClearValue, 2> clearValues {};
-	clearValues[0].color		= { { 0.184313729f, 0.309803933f, 0.309803933f,
-									  1.0f } };
+	if (_transparentBackground) {
+		clearValues[0].color = { { 0.0f, 0.0f, 0.0f, 0.0f } };
+	} else {
+		clearValues[0].color = { { 0.184313729f, 0.309803933f, 0.309803933f,
+								   1.0f } };
+	}
 	clearValues[1].depthStencil = { 1.0f, 0 };
 
 	renderPassInfo.clearValueCount = static_cast<uint32_t>(clearValues.size());
@@ -2024,8 +2081,8 @@ void evan::Renderer::reportStatsIfDue()
 
 	auto log = this->getLogger().info();
 
-	log << "evan stats: frames=" << _stats.frames << " | cpu_ms(avg):"
-		<< " flush=" << formatPhaseMs(_stats.transferFlush)
+	log << "evan stats: frames=" << _stats.frames
+		<< " | cpu_ms(avg):" << " flush=" << formatPhaseMs(_stats.transferFlush)
 		<< " pre=" << formatPhaseMs(_stats.preprocess)
 		<< " acq=" << formatPhaseMs(_stats.acquire)
 		<< " wait=" << formatPhaseMs(_stats.inFlightWait)
