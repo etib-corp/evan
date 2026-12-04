@@ -2,7 +2,7 @@
 #
 # run-poc.sh -- P3 proof-of-concept harness (issue #120, WS4/WS5/WS6 gate).
 #
-# Runs the macOS GLFW PoC example with EVAN_POC_MESHES=N for each N, collects
+# Runs the poc example with EVAN_POC_MESHES=N for each N, collects
 # the `evan stats:` report windows emitted by the P2-02 instrumentation and
 # prints the averaged fields the trigger table in
 # docs/DESIGN_P3_OPTIMIZATIONS.md §4 needs (rec, recbuild, recenc, submit,
@@ -38,8 +38,8 @@
 # Options:
 #   --build-root DIR      CMake build directory (default: <repo>/build)
 #   --example-dir DIR     Example binary directory
-#                         (default: <build-root>/examples/GLFW-macos-poc)
-#   --exe NAME            Executable name (default: GLFW-macos-poc)
+#                         (default: <build-root>/examples/poc)
+#   --exe NAME            Executable name (default: poc)
 #   --mesh-counts "A B"   Object counts to run (default: "100 1000")
 #   --unique-meshes       Set EVAN_POC_UNIQUE_MESHES=1: one distinct mesh per
 #                         cube, so no draw can be merged (per-draw workload)
@@ -77,7 +77,7 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 BUILD_ROOT="$REPO_ROOT/build"
 EXAMPLE_DIR=""
-EXE_NAME="GLFW-macos-poc"
+EXE_NAME="poc"
 MESH_COUNTS="100 1000"
 UNIQUE_MESHES=0
 INTERVAL=60
@@ -230,7 +230,7 @@ for count in $MESH_COUNTS; do
 done
 
 if [ -z "$EXAMPLE_DIR" ]; then
-	EXAMPLE_DIR="$BUILD_ROOT/examples/GLFW-macos-poc"
+	EXAMPLE_DIR="$BUILD_ROOT/examples/poc"
 fi
 if [ -z "$OUT_DIR" ]; then
 	OUT_DIR="$BUILD_ROOT/poc-results/$(date -u +%Y%m%dT%H%M%SZ)"

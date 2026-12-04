@@ -12,7 +12,7 @@ build and is superseded). §10 (2026-11-19) is the latest record: it re-runs
 the harness on the post-#175–#177 build and adds the Release/validation-off
 control.
 Harness: [`scripts/run-poc.sh`](../scripts/run-poc.sh)
-Workload: [`examples/GLFW-macos-poc`](../examples/GLFW-macos-poc) with
+Workload: [`examples/poc`](../examples/poc) with
 `EVAN_POC_MESHES=100` / `EVAN_POC_MESHES=1000`
 
 ## 1. Environment
