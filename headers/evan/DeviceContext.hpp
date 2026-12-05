@@ -18,8 +18,14 @@
 #include <utility/logging/loggable.hpp>
 #include <utility/logging/default_logger.hpp>
 
+#include <filesystem>
 #include <iostream>
 #include <memory>
+
+namespace utility
+{
+	class SystemIO;
+}	 // namespace utility
 
 namespace evan
 {
@@ -53,6 +59,10 @@ namespace evan
 		 * platform-specific implementations for Vulkan device management
 		 * operations. The platform is used to create the Vulkan instance,
 		 * select the physical device, and create the logical device.
+		 * @param systemIO File system used to load and persist the pipeline
+		 * cache. Must outlive the device context.
+		 * @param pipelineCachePath Path of the persisted pipeline cache, or an
+		 * empty path to keep the cache in memory only.
 		 *
 		 * @note The constructor performs several Vulkan initialization steps,
 		 * including:
@@ -67,8 +77,16 @@ namespace evan
 		 * - Determining the maximum usable sample count for MSAA.
 		 * - Setting up the Vulkan debug messenger for validation layers.
 		 */
-		DeviceContext(const IPlatform &platform);
+		DeviceContext(const IPlatform &platform, utility::SystemIO &systemIO,
+					  std::filesystem::path pipelineCachePath);
 
+		/**
+		 * @brief Releases the device resources and persists the pipeline
+		 * cache.
+		 *
+		 * The cache is flushed through the IO given to the constructor, which
+		 * must therefore still be alive.
+		 */
 		~DeviceContext();
 
 		/**

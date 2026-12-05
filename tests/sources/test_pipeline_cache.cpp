@@ -23,6 +23,8 @@
 #include <evan/IPlatform.hpp>
 #include <evan/PipelineCache.hpp>
 
+#include <utility/system_io/default_system_io.hpp>
+
 #include <gtest/gtest.h>
 
 #include <chrono>
@@ -31,6 +33,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <optional>
 #include <string>
 #include <vector>
@@ -360,11 +363,15 @@ namespace xider::tests
 		const auto path		  = directory.path() / "nested" / "pipeline.bin";
 		const auto properties = makeProperties(0x10DE, 0x2484, 7);
 		const std::vector<std::byte> written = makeBlob(properties);
+		{
+			utility::DefaultSystemIO writer;
+			ASSERT_TRUE(evan::PipelineCache::writeBlob(writer, path, written));
+		}
 
-		ASSERT_TRUE(evan::PipelineCache::writeBlob(path, written));
-
+		// A fresh IO simulates the next process launch reading the blob back.
+		utility::DefaultSystemIO reader;
 		std::vector<std::byte> read;
-		ASSERT_TRUE(evan::PipelineCache::readBlob(path, read));
+		ASSERT_TRUE(evan::PipelineCache::readBlob(reader, path, read));
 		EXPECT_EQ(read, written);
 		EXPECT_TRUE(evan::PipelineCache::isBlobCompatible(
 			read, evan::PipelineCache::buildHeader(properties)));
@@ -377,12 +384,14 @@ namespace xider::tests
 		const auto properties = makeProperties(0x10DE, 0x2484, 7);
 		const auto firstBlob  = makeBlob(properties);
 		const auto secondBlob = makeBlob(properties, 64);
+		utility::DefaultSystemIO writer;
 
-		ASSERT_TRUE(evan::PipelineCache::writeBlob(path, firstBlob));
-		ASSERT_TRUE(evan::PipelineCache::writeBlob(path, secondBlob));
+		ASSERT_TRUE(evan::PipelineCache::writeBlob(writer, path, firstBlob));
+		ASSERT_TRUE(evan::PipelineCache::writeBlob(writer, path, secondBlob));
 
+		utility::DefaultSystemIO reader;
 		std::vector<std::byte> read;
-		ASSERT_TRUE(evan::PipelineCache::readBlob(path, read));
+		ASSERT_TRUE(evan::PipelineCache::readBlob(reader, path, read));
 		EXPECT_EQ(read, secondBlob);
 	}
 
@@ -391,8 +400,10 @@ namespace xider::tests
 		ScopedTemporaryDirectory directory;
 		const auto path		  = directory.path() / "pipeline.bin";
 		const auto properties = makeProperties(0x10DE, 0x2484, 7);
+		utility::DefaultSystemIO io;
 
-		ASSERT_TRUE(evan::PipelineCache::writeBlob(path, makeBlob(properties)));
+		ASSERT_TRUE(
+			evan::PipelineCache::writeBlob(io, path, makeBlob(properties)));
 
 		for (const auto &entry:
 			 std::filesystem::directory_iterator(directory.path())) {
@@ -404,27 +415,71 @@ namespace xider::tests
 	{
 		ScopedTemporaryDirectory directory;
 		const auto path = directory.path() / "pipeline.bin";
+		utility::DefaultSystemIO io;
 
-		EXPECT_FALSE(evan::PipelineCache::writeBlob(path, {}));
+		EXPECT_FALSE(evan::PipelineCache::writeBlob(io, path, {}));
 		EXPECT_FALSE(std::filesystem::exists(path));
 	}
 
 	TEST(PipelineCacheTest, ReadBlobRejectsMissingFile)
 	{
 		ScopedTemporaryDirectory directory;
+		const auto path = directory.path() / "missing.bin";
+		utility::DefaultSystemIO io;
 		std::vector<std::byte> blob;
 
-		EXPECT_FALSE(evan::PipelineCache::readBlob(
-			directory.path() / "missing.bin", blob));
+		EXPECT_EQ(io.add(path), nullptr);
+		EXPECT_FALSE(evan::PipelineCache::readBlob(io, path, blob));
 		EXPECT_TRUE(blob.empty());
+	}
+
+	TEST(PipelineCacheTest, ReadBlobRejectsEmptyFile)
+	{
+		ScopedTemporaryDirectory directory;
+		const auto path = directory.path() / "empty.bin";
+		{
+			std::ofstream empty(path, std::ios::binary);
+		}
+		utility::DefaultSystemIO io;
+		std::vector<std::byte> blob;
+
+		EXPECT_FALSE(evan::PipelineCache::readBlob(io, path, blob));
+		EXPECT_TRUE(blob.empty());
+		EXPECT_FALSE(io.exists(path));
 	}
 
 	TEST(PipelineCacheTest, ReadBlobRejectsEmptyPath)
 	{
+		utility::DefaultSystemIO io;
 		std::vector<std::byte> blob;
 
 		EXPECT_FALSE(
-			evan::PipelineCache::readBlob(std::filesystem::path(), blob));
+			evan::PipelineCache::readBlob(io, std::filesystem::path(), blob));
+		EXPECT_TRUE(blob.empty());
+	}
+
+	TEST(PipelineCacheTest, ReadBlobDropsBlobFromAssetMap)
+	{
+		ScopedTemporaryDirectory directory;
+		const auto path		  = directory.path() / "pipeline.bin";
+		const auto properties = makeProperties(0x10DE, 0x2484, 7);
+		const auto written	  = makeBlob(properties);
+		utility::DefaultSystemIO io;
+
+		ASSERT_TRUE(evan::PipelineCache::writeBlob(io, path, written));
+		EXPECT_TRUE(io.exists(path));
+
+		std::vector<std::byte> first;
+		ASSERT_TRUE(evan::PipelineCache::readBlob(io, path, first));
+		EXPECT_EQ(first, written);
+		EXPECT_FALSE(io.exists(path));
+
+		// A second read must hit the disk again instead of a cached asset.
+		std::error_code error;
+		std::filesystem::remove(path, error);
+		std::vector<std::byte> second;
+		EXPECT_FALSE(evan::PipelineCache::readBlob(io, path, second));
+		EXPECT_TRUE(second.empty());
 	}
 
 	TEST(PipelineCacheTest, UsesPlatformCacheRootByDefault)
