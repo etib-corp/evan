@@ -7,9 +7,10 @@
 
 #include "evan/PipelineCache.hpp"
 
+#include <utility/system_io/system_io.hpp>
+
 #include <cstring>
-#include <fstream>
-#include <system_error>
+#include <memory>
 
 namespace
 {
@@ -17,11 +18,6 @@ namespace
 	 * @brief Size of the header carried by every pipeline cache blob.
 	 */
 	constexpr std::size_t kHeaderSize = sizeof(VkPipelineCacheHeaderVersionOne);
-
-	/**
-	 * @brief Suffix of the temporary file used to write the blob atomically.
-	 */
-	constexpr const char *kTemporarySuffix = ".tmp";
 }	 // namespace
 
 VkPipelineCacheHeaderVersionOne evan::PipelineCache::buildHeader(
@@ -59,7 +55,8 @@ bool evan::PipelineCache::isBlobCompatible(
 		== 0;
 }
 
-bool evan::PipelineCache::readBlob(const std::filesystem::path &path,
+bool evan::PipelineCache::readBlob(utility::SystemIO &io,
+								   const std::filesystem::path &path,
 								   std::vector<std::byte> &blob)
 {
 	blob.clear();
@@ -67,78 +64,38 @@ bool evan::PipelineCache::readBlob(const std::filesystem::path &path,
 		return false;
 	}
 
-	std::ifstream stream(path, std::ios::binary | std::ios::ate);
-	if (!stream) {
+	const std::shared_ptr<utility::File> file = io.add(path);
+	if (file == nullptr) {
 		return false;
 	}
+	blob = file->data();
+	// The blob can be tens of megabytes; drop it from the asset map so it is
+	// not retained for the whole process lifetime.
+	io.remove(path, false);
 
-	const std::streamoff size = stream.tellg();
-	if (size <= 0) {
-		return false;
-	}
-
-	blob.resize(static_cast<std::size_t>(size));
-	stream.seekg(0, std::ios::beg);
-	stream.read(reinterpret_cast<char *>(blob.data()),
-				static_cast<std::streamsize>(size));
-
-	if (!stream) {
-		blob.clear();
+	if (blob.empty()) {
 		return false;
 	}
 	return true;
 }
 
-bool evan::PipelineCache::writeBlob(const std::filesystem::path &path,
+bool evan::PipelineCache::writeBlob(utility::SystemIO &io,
+									const std::filesystem::path &path,
 									const std::vector<std::byte> &blob)
 {
 	if (path.empty() || blob.empty()) {
 		return false;
 	}
 
-	std::error_code error;
-	const std::filesystem::path parent = path.parent_path();
-	if (!parent.empty()) {
-		std::filesystem::create_directories(parent, error);
-	}
-
-	const std::filesystem::path temporary(path.string() + kTemporarySuffix);
-
-	{
-		std::ofstream stream(temporary, std::ios::binary | std::ios::trunc);
-		if (!stream) {
-			return false;
-		}
-		stream.write(reinterpret_cast<const char *>(blob.data()),
-					 static_cast<std::streamsize>(blob.size()));
-		if (!stream) {
-			std::error_code cleanupError;
-			std::filesystem::remove(temporary, cleanupError);
-			return false;
-		}
-	}
-
-	std::filesystem::rename(temporary, path, error);
-	if (error) {
-		// Some platforms refuse to replace an existing file, so drop the
-		// stale blob before renaming the new one into place.
-		std::error_code removeError;
-		std::filesystem::remove(path, removeError);
-		error.clear();
-		std::filesystem::rename(temporary, path, error);
-	}
-	if (error) {
-		std::error_code cleanupError;
-		std::filesystem::remove(temporary, cleanupError);
-		return false;
-	}
-	return true;
+	return io.create(path, blob) != nullptr;
 }
 
 void evan::PipelineCache::init(VkDevice device, VkPhysicalDevice physicalDevice,
+							   utility::SystemIO &io,
 							   const std::filesystem::path &path)
 {
 	_device = device;
+	_io		= &io;
 	_path	= path;
 
 	if (_device == VK_NULL_HANDLE) {
@@ -156,7 +113,7 @@ void evan::PipelineCache::init(VkDevice device, VkPhysicalDevice physicalDevice,
 	createInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO;
 
 	std::vector<std::byte> blob;
-	const bool reusable = this->isPersistent() && readBlob(_path, blob)
+	const bool reusable = this->isPersistent() && readBlob(*_io, _path, blob)
 		&& isBlobCompatible(blob, _expectedHeader);
 
 	if (reusable) {
@@ -165,7 +122,7 @@ void evan::PipelineCache::init(VkDevice device, VkPhysicalDevice physicalDevice,
 			<< blob.size() << " bytes).";
 		createInfo.initialDataSize = blob.size();
 		createInfo.pInitialData	   = blob.data();
-	} else if (_path.empty()) {
+	} else if (!this->isPersistent()) {
 		this->getLogger().info()
 			<< "Starting with an empty pipeline cache. Persistence is "
 			   "disabled.";
@@ -228,7 +185,7 @@ void evan::PipelineCache::persist()
 	}
 	blob.resize(size);
 
-	if (writeBlob(_path, blob)) {
+	if (writeBlob(*_io, _path, blob)) {
 		this->getLogger().info()
 			<< "Persisted pipeline cache: " << _path.string() << " ("
 			<< blob.size() << " bytes).";

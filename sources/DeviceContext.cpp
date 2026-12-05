@@ -129,7 +129,9 @@ static VKAPI_ATTR VkBool32 VKAPI_CALL defaultDebugCallback(
 	return VK_FALSE;
 }
 
-evan::DeviceContext::DeviceContext(const IPlatform &platform)
+evan::DeviceContext::DeviceContext(const IPlatform &platform,
+								   utility::SystemIO &systemIO,
+								   std::filesystem::path pipelineCachePath)
 {
 	this->getLogger().info() << "Initializing device context...";
 
@@ -151,8 +153,8 @@ evan::DeviceContext::DeviceContext(const IPlatform &platform)
 
 	this->getLogger().info() << "Creating pipeline cache...";
 	_pipelineCache.init(_deviceBackend->getDevice(),
-						_deviceBackend->getPhysicalDevice(),
-						platform.getPipelineCachePath());
+						_deviceBackend->getPhysicalDevice(), systemIO,
+						pipelineCachePath);
 }
 
 evan::DeviceContext::~DeviceContext()

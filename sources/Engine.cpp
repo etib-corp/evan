@@ -112,7 +112,9 @@ evan::Engine::Engine(
 	ressourceProvider->loadShader(shaderPrefix + "mesh.vert.spv",
 								  shaderPrefix + "mesh.frag.spv");
 
-	_deviceContext = std::make_shared<DeviceContext>(*platform);
+	_deviceContext = std::make_shared<DeviceContext>(
+		*platform, _ressourceProvider->getSystemInterface(),
+		platform->getPipelineCachePath());
 
 	// The sample count is baked into the render pass and the framebuffers the
 	// swapchain creates, so it has to be applied before the swapchain exists.
