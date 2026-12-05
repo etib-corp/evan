@@ -233,7 +233,7 @@ second shader entry point, one command-buffer recording path for both modes.
   `updateMultiviewUniformBuffer` (or an overload taking the view range) writes
   both entries into slot 0.
 - Shader assets: the example GLSL sources now live in-tree under
-  `examples/GLFW-linux-base/shaders/src/` and the committed SPIR-V is rebuilt
+  `examples/common/assets/shaders/src/` and the committed SPIR-V is rebuilt
   from them (`glslc --target-env=vulkan1.0`). guillaume/xider-facing samples
   must follow the same contract. Because the shared shader uses `ViewIndex`,
   the multiview device feature is enabled on every device that offers it; the
@@ -307,7 +307,7 @@ multiview is active).
 | `headers/evan/openxr/XrSwapchainImage.hpp`, `sources/openxr/XrSwapchainImage.cpp` | layered views, color/depth `arrayLayers`, framebuffer `layers` |
 | `headers/evan/Frame.hpp`, `sources/Frame.cpp` | `UniformBufferObject` becomes `{ model; views[2]; }`; multiview slot write helper |
 | `headers/evan/Renderer.hpp`, `sources/Renderer.cpp` | single-pass branch, view-range-aware recording, multiview UBO upload |
-| `examples/*/shaders` (GLSL sources + SPIR-V) | `gl_ViewIndex` indexing, rebuilt binaries; single-view variant |
+| `examples/common/assets/shaders` (GLSL sources + SPIR-V) | `gl_ViewIndex` indexing, rebuilt binaries; single-view variant |
 | `tests/sources/` | new `test_multiview.cpp` (mask derivation, UBO offsets, mode selection helpers, layer/image index mapping) |
 | `docs/PERFORMANCE_AUDIT_EVAN.md`, `CHANGELOG.md` | status update when the implementation lands |
 
@@ -446,7 +446,7 @@ Landed:
 - `Renderer`: single-pass branch (one recording, one submission, one fence)
   and conservative culling across the eyes covered by the pass.
 - Example GLSL sources committed under
-  `examples/GLFW-linux-base/shaders/src/` and SPIR-V rebuilt with
+  `examples/common/assets/shaders/src/` and SPIR-V rebuilt with
   `gl_ViewIndex`; unit tests for the view mask and the uniform layout.
 
 Still to do on hardware:

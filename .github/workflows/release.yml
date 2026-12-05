@@ -122,11 +122,11 @@ jobs:
           ndk-version: ${{ env.ANDROID_NDK_VERSION }}
 
       - name: Build example APK
-        working-directory: ${{ github.workspace }}/examples/OpenXR-android-base
+        working-directory: ${{ github.workspace }}/examples/xr-android
         run: ./gradlew assembleRelease
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2.2.1
         with:
-          files: ${{ github.workspace }}/examples/OpenXR-android-base/app/build/outputs/apk/release/app-release.apk
+          files: ${{ github.workspace }}/examples/xr-android/app/build/outputs/apk/release/app-release.apk
           generate_release_notes: true

@@ -14,7 +14,7 @@ scripts/run-stress.sh --thresholds "60 30"      # chosen frame rates
 scripts/run-stress.sh --help                    # every option
 ```
 
-- It opens windows and drives the `examples/GLFW-stress` example, so it needs
+- It opens windows and drives the `examples/stress` example, so it needs
   a desktop session and a Vulkan driver. It cannot run in CI.
 - Results go to `build/stress-results/<UTC timestamp>/` as markdown and CSV.
 - To compare a change, run the same command before and after with
@@ -22,7 +22,7 @@ scripts/run-stress.sh --help                    # every option
   window size, present mode and thresholds identical.
 - Numbers depend on the machine and its load. Report the machine, the exact
   command and both runs; do not quote a single run as a result.
-- `scripts/run-poc.sh` is the older proof-of-concept harness for the macOS
+- `scripts/run-poc.sh` is the older proof-of-concept harness for the `poc`
   example (`docs/DESIGN_P3_OPTIMIZATIONS.md`).
 
 An optimisation commit uses the `optim` type (`docs/COMMIT_CONVENTIONS.md`)

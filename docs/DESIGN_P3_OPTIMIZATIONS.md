@@ -351,7 +351,7 @@ today, so this is expected to stay the last item.
    (or extended push constants). The draw-list builder resolves material →
    slot once per item.
 3. **Shader contract:** an opt-in bindless variant of the default/mesh/text
-   shaders (sources live in `examples/*/shaders/src/`); external apps keep
+   shaders (sources live in `examples/common/assets/shaders/src/`); external apps keep
    the current binding model.
 4. **Lifetime rules:** descriptors are update-after-bind; removal uses
    partially-bound semantics.
@@ -387,7 +387,7 @@ to add with the existing Google Benchmark setup.
 
 ### PoC results (macOS / MoltenVK, 2026-10-29)
 
-Harness: `scripts/run-poc.sh` on `examples/GLFW-macos-poc` with
+Harness: `scripts/run-poc.sh` on `examples/poc` with
 `EVAN_POC_MESHES=N` (one shared local-space cube mesh, one `Primitive` per
 object, placed on a grid through `Engine::setObjectTransform`) and
 `EVAN_POC_FRAMES` for a reproducible run, `EVAN_STATS=1
@@ -535,8 +535,8 @@ Ungated (this cycle, when approved):
 Gated (own PRs when triggered): `DeviceContext` (per-thread pools, WS4),
 `ADeviceBackend` + `glfw/DesktopBackend` + `openxr/XrDeviceBackend`
 (feature queries, WS5/WS6), `Frame` (timeline values, WS5),
-`TransferManager` (timeline batches, WS5 follow-on), `examples/*/shaders`
-(bindless variant, WS6).
+`TransferManager` (timeline batches, WS5 follow-on),
+`examples/common/assets/shaders` (bindless variant, WS6).
 
 AGENTS.md checklist applies per PR: build one platform/backend combo, `ctest`,
 `clang-format`, docs/tests in sync, CHANGELOG for visible behavior.
@@ -636,8 +636,7 @@ AGENTS.md checklist applies per PR: build one platform/backend combo, `ctest`,
   stale-handle rejection, iteration order, 10k-op stress) plus the full
   suite (364/364).
 - **PoC harness: added (2026-10-29).** The dedicated
-  `examples/GLFW-macos-poc` / `examples/GLFW-linux-poc` examples gained the
-  `EVAN_POC_MESHES` / `EVAN_POC_FRAMES` knobs and the missing `shaders/`
+  `examples/poc` example gained the `EVAN_POC_MESHES` / `EVAN_POC_FRAMES` knobs and the missing `shaders/`
   assets (the mesh shader now consumes the per-instance model matrix, so
   transformed meshes are actually drawn), and `scripts/run-poc.sh` runs the
   N=100/1000 workload and reports the trigger-table fields. First results and

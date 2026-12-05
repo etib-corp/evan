@@ -125,7 +125,7 @@ read with `VK_QUERY_RESULT_WITH_AVAILABILITY_BIT` (never blocking).
 
 ## 6. PoC recipe — N=100 vs N=1000
 
-The `GLFW-macos-poc` example ships the workload and `scripts/run-poc.sh`
+The `poc` example ships the workload and `scripts/run-poc.sh`
 drives it, so the whole run is one command:
 
 ```sh
@@ -147,19 +147,19 @@ Run it by hand with the same knobs:
 | `EVAN_POC_FRAMES` | `0` | Stop after that many frames and exit (`0` runs until the window is closed). Needed for a reproducible run that flushes its log. |
 
 ```sh
-cd build/examples/GLFW-macos-poc
+cd build/examples/poc
 EVAN_STATS=1 EVAN_STATS_INTERVAL=60 \
   EVAN_POC_MESHES=1000 EVAN_POC_FRAMES=420 \
-  UTILITY_LOG_LEVEL=info NO_COLOR=1 ./GLFW-macos-poc
+  UTILITY_LOG_LEVEL=info NO_COLOR=1 ./poc
 ```
 
 The per-draw baseline adds the knob that defeats geometry sharing:
 
 ```sh
-cd build/examples/GLFW-macos-poc
+cd build/examples/poc
 EVAN_STATS=1 EVAN_STATS_INTERVAL=60 EVAN_POC_MESHES=1000 \
   EVAN_POC_UNIQUE_MESHES=1 EVAN_POC_FRAMES=420 \
-  UTILITY_LOG_LEVEL=info NO_COLOR=1 ./GLFW-macos-poc
+  UTILITY_LOG_LEVEL=info NO_COLOR=1 ./poc
 ```
 
 `scripts/run-poc.sh --unique-meshes` runs the same workload through the
@@ -185,7 +185,7 @@ the same for every N.
 ```sh
 cmake -S . -B build-release -DBUILD_FOR_GLFW=ON -DBUILD_FOR_MACOS=ON \
   -DBUILD_EXAMPLES=ON -DCMAKE_BUILD_TYPE=Release
-cmake --build build-release --target GLFW-macos-poc -j
+cmake --build build-release --target poc -j
 scripts/run-poc.sh --build-root build-release
 scripts/run-poc.sh --build-root build-release --unique-meshes
 ```
