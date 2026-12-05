@@ -10,13 +10,22 @@ frame is composited by the runtime*:
 
 | Concern | VR (today in EVAN) | AR / MR (goal) |
 | --- | --- | --- |
-| Environment blend mode | `XR_ENVIRONMENT_BLEND_MODE_OPAQUE` (hard-coded twice) | `XR_ENVIRONMENT_BLEND_MODE_ALPHA_BLEND` |
+| Environment blend mode | `XR_ENVIRONMENT_BLEND_MODE_OPAQUE` (hard-coded twice) | `OPAQUE` on Meta Quest with `XR_FB_passthrough`; `ALPHA_BLEND` only on runtimes that expose see-through through the environment blend mode itself |
 | What is behind the content | nothing (opaque) | real world (passthrough cameras) |
 | Content alpha channel | ignored | meaningful — alpha < 1 reveals passthrough |
 | Swapchain color format | any supported format | must carry alpha (`UNORM/SRGB` with alpha) |
 | Render target clear | opaque background | transparent background (`alpha = 0`) |
 | Extra composition layers | projection only | projection + **passthrough layer** + optional **depth layer** |
 | World lock | head-locked origin | planes / meshes / spatial anchors (world-locked) |
+
+> **Meta Quest passthrough:** Quest requires
+> `XR_ENVIRONMENT_BLEND_MODE_OPAQUE` even when passthrough is active. The
+> passthrough is a separate `XrCompositionLayerPassthroughFB` submitted **before**
+> the projection layer, and the projection layer is submitted with
+> `XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT` so its alpha reveals the
+> passthrough underneath. `ALPHA_BLEND` is **not** the Meta passthrough path; it
+> only applies to runtimes that expose see-through through the environment
+> blend mode itself.
 
 Passthrough, hand meshes, scene meshes and depth layers are all delivered by
 **OpenXR extensions** (`XR_FB_*` / `XR_KHR_*` / `XR_EXT_*`). EVAN currently uses
@@ -72,9 +81,11 @@ evan::Error isARAvailable(ARAvailability *out) const; // optional: reason if uns
   and `setAREnabled()` returning `Error::Unsupported`. No AR code is compiled
   into desktop-only builds.
 - `IXrPlatform` overrides capability detection by asking the **OpenXR runtime**
-  (not the OS): the runtime must report a passthrough-capable blend mode and the
-  passthrough extension, otherwise `isARSupported()` is `false` even on an AR
-  headset (covers "Linux OpenXR HMD that cannot do AR").
+  (not the OS): the runtime must report passthrough support through the
+  passthrough extension/capability, otherwise `isARSupported()` is `false` even
+  on an AR headset (covers "Linux OpenXR HMD that cannot do AR"). On Meta Quest
+  the environment blend mode stays `OPAQUE`; on other runtimes the blend mode
+  itself may be `ALPHA_BLEND` or `ADDITIVE`.
 - The engine forwards the toggle to the OpenXR backend. AR state lives in the
   OpenXR layer; the engine only mirrors it.
 
@@ -84,7 +95,7 @@ flowchart LR
     Engine -->|capability probe| P{IPlatform}
     P -->|GLFW desktop| No[false / Error::Unsupported]
     P -->|OpenXR| Xr[XrDeviceBackend]
-    Xr --> Query{Runtime reports<br/>ALPHA_BLEND + passthrough ext?}
+    Xr --> Query{Runtime reports<br/>passthrough capability?}
     Query -->|no| No
     Query -->|yes| On[AR pipeline active]
     On -->|setAREnabled false| Off[VR opaque pipeline]
@@ -96,8 +107,9 @@ flowchart LR
 Every AR feature (passthrough, hand tracker, scene, anchors, depth) is a
 **runtime-created subsystem** that can be *started and stopped* while the XR
 session runs. Enabling AR does not rebuild the device backend or the session —
-it starts subsystems and switches the blend mode. Disabling AR stops subsystems
-and reverts to opaque. A subsystem must therefore own its OpenXR objects
+it starts the passthrough subsystem and, where the runtime supports it, switches
+the blend mode. Disabling AR stops subsystems and reverts to the VR pipeline. A
+subsystem must therefore own its OpenXR objects
 (`XrPassthroughFB`, hand trackers, scene handles, anchor spaces) and expose
 `start()/stop()/isRunning()` so the toggle path is symmetric and repeatable
 across Android pause/resume.
@@ -188,7 +200,8 @@ flowchart LR
   preferred **opaque** mode as the default.
 - **Accept:** `XrDeviceBackend` owns an `XrEnvironmentBlendMode
   _environmentBlendMode` member whose initial value equals today's opaque
-  behavior; no behavior regression in VR.
+  behavior; no behavior regression in VR. On Meta Quest this member stays
+  `OPAQUE` in AR too — see §1.
 
 ### AR-006 — Replace hard-coded opaque blend with the member
 - Update the **two** frame-end sites in `sources/openxr/XrDeviceBackend.cpp`
@@ -241,23 +254,28 @@ flowchart LR
 - **Accept:** object/layer created on start and destroyed on stop; idempotent.
 
 ### AR-102 — Compose the passthrough layer per frame
-- In `XrDeviceBackend::postprocessFrame`, when AR is on append an
-  `XrCompositionLayerPassthroughFB/KHR` *after* the projection layer; when off,
-  submit projection-only (today's behavior).
-- `frameEndInfo.environmentBlendMode` = `_environmentBlendMode`
-  (`ALPHA_BLEND` when AR on).
+- In `XrDeviceBackend::postprocessFrame`, when AR is on submit the
+  `XrCompositionLayerPassthroughFB/KHR` **before** the projection layer so it
+  acts as the background; when off, submit projection-only (today's behavior).
+- Mark the projection layer with `XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT`
+  so its alpha blends over the passthrough layer.
+- `frameEndInfo.environmentBlendMode` = `_environmentBlendMode`. On Meta Quest
+  this stays `OPAQUE`; the passthrough layer provides see-through.
+  `ALPHA_BLEND` is only used by runtimes that composite the environment through
+  the blend mode instead of a passthrough layer.
 - **Accept:** on-device, AR-on frame shows passthrough; AR-off frame is opaque;
-  layer arrays are built/validated exactly like the existing projection layer.
+  layer arrays are built/validated exactly like the existing projection layer,
+  and the layer order is `layers=2 passthrough=on blend=OPAQUE` on Quest.
 
-### AR-103 — Alpha-capable swapchain policy + recreation on toggle
-- `XrSwapchainContext`: when the active blend mode needs alpha, select a color
-  format that carries alpha (from `enumerateSwapchainFormats`) instead of the
-  generic first-match; otherwise keep today's choice.
-- When blend mode changes at runtime, **recreate** the color swapchains (mirror
-  the existing swapchain-recreate path used for out-of-date) so the format
-  change takes effect.
-- **Accept:** toggling AR recreates swapchains with an alpha format; VR stays on
-  today's format; no device idle/fence hazards (see AR-105).
+### AR-103 — Alpha-capable swapchain policy
+- `XrSwapchainContext`: select one alpha-capable color format (from
+  `enumerateSwapchainFormats`) at construction and share it between the
+  swapchain and the render pass. The AR toggle does not change the format, so no
+  format-change swapchain recreation is required.
+- The existing recreation path remains for out-of-date swapchains and reuses the
+  selected format.
+- **Accept:** AR uses an alpha-capable format; VR is visually unchanged;
+  toggling AR causes no format mismatch and no pipeline recreation.
 
 ### AR-104 — Transparent background & alpha-safe resolve
 - `Renderer`/render pass: when AR is on, clear to `RGBA(0,0,0,0)` and make the
@@ -438,8 +456,8 @@ or issue and nothing downstream is attempted before its inputs.
 8. Per-platform AR instance-extension enablement (`OpenXrOptions`, Android/Linux).
 9. Gating unit tests (fake GLFW + fake AR-capable XR platform).
 10. Passthrough subsystem create/start/stop.
-11. Per-frame passthrough layer + dynamic blend (visual on/off).
-12. Alpha-capable swapchain policy + recreation on toggle.
+11. Per-frame passthrough layer + layer flags (visual on/off).
+12. Alpha-capable swapchain policy.
 13. Transparent clear + alpha-safe resolve.
 14. Frame-safe toggle application point.
 15. Android lifecycle restore + on-device manual matrix.
