@@ -120,7 +120,9 @@ namespace evan
 		 * sets.
 		 * @param renderer A reference to the Renderer instance, which may be
 		 * used to access rendering configurations or resources needed for
-		 * material updates.
+		 * material updates. The previous descriptor sets and textures are
+		 * handed to its deferred deletion queue, so they are only released
+		 * once the frames that may still reference them have completed.
 		 * @param material A reference to the utility::graphic::Material
 		 * instance, which contains updated information about the material's
 		 * shader and textures, used to reinitialize the Vulkan resources for

@@ -143,6 +143,31 @@ namespace evan
 		void destroy(VkDevice device);
 
 		/**
+		 * @brief Hands replaced GPU resources over to the deferred deletion
+		 * queue.
+		 *
+		 * A material update replaces its descriptor sets and textures while
+		 * command buffers that already reference them may still be in flight.
+		 * The renderer releases them once every frame that could reference
+		 * them has completed; the descriptor sets are freed before the
+		 * textures they bind are destroyed.
+		 *
+		 * @param descriptorSets Sets to free once the frames using them are
+		 * done. Empty entries are accepted and skipped.
+		 * @param descriptorPool Pool the sets were allocated from.
+		 * @param textures Textures to destroy after the sets were freed.
+		 *
+		 * @note The caller must not keep using the resources afterwards; this
+		 * method takes ownership of them. It is a sink that parks the
+		 * resources in the renderer's internal queue, so it does not change
+		 * the renderer's observable state.
+		 */
+		void deferMaterialCleanup(
+			std::vector<VkDescriptorSet> descriptorSets,
+			VkDescriptorPool descriptorPool,
+			std::vector<std::shared_ptr<GPUTexture>> textures) const;
+
+		/**
 		 * @brief Registers a render object in the renderer's object registry.
 		 *
 		 * The renderer owns the registry of render objects drawn each frame.
@@ -746,6 +771,14 @@ namespace evan
 		std::optional<utility::graphic::ScissorRect> _scissor;
 
 		private:
+		/**
+		 * @brief Releases the deferred resources whose frames have completed.
+		 *
+		 * Called once per frame, after the fence of the frame slot about to be
+		 * reused has signalled.
+		 */
+		void flushDeferredDeletions();
+
 		/**
 		 * @brief Updates the uniform buffer with scene data for the current
 		 * frame.

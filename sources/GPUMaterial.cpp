@@ -104,21 +104,15 @@ void evan::GPUMaterial::update(std::shared_ptr<DeviceContext> deviceContext,
 	}
 
 	auto deviceBackend = deviceContext->getDeviceBackend();
-	auto device		   = deviceBackend->getDevice();
 	auto textures	   = material.getTextures();
 
-	vkFreeDescriptorSets(device, renderer.getDescriptorPool(),
-						 static_cast<uint32_t>(_descriptorSets.size()),
-						 _descriptorSets.data());
+	// Frames still in flight may reference the current descriptor sets and
+	// textures, so the renderer releases them once those frames have completed
+	// instead of freeing them now. It frees the sets before the textures they
+	// bind, and before the new ones are allocated below.
+	renderer.deferMaterialCleanup(std::move(_descriptorSets), _descriptorPool,
+								  std::move(_textures));
 	_descriptorSets.clear();
-
-	for (const auto &texture: _textures) {
-		texture->destroy(device);
-	}
-	// Free the old descriptor sets before the textures they reference are
-	// destroyed, and before the new descriptor sets are allocated.
-	this->freeDescriptorSets(deviceBackend->getDevice());
-
 	_textures.clear();
 
 	for (const auto &texture: textures) {
@@ -147,9 +141,6 @@ void evan::GPUMaterial::update(std::shared_ptr<DeviceContext> deviceContext,
 			std::make_shared<GPUTexture>(deviceContext, *texture, textureType));
 	}
 
-	vkFreeDescriptorSets(
-		deviceBackend->getDevice(), renderer.getDescriptorPool(),
-		static_cast<uint32_t>(_descriptorSets.size()), _descriptorSets.data());
 	this->createDescriptorSets(
 		deviceBackend->getDevice(), renderer.getDescriptorSetLayout(),
 		renderer.getDescriptorPool(), renderer.getUniformBuffers());
