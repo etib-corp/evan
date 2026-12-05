@@ -8,7 +8,6 @@
 #pragma once
 
 #include <chrono>
-#include <limits>
 #include <utility/graphic/material.hpp>
 
 #include "evan/Version.hpp"
@@ -692,18 +691,19 @@ namespace evan
 		 */
 		utility::math::Vector2F _lastMousePosition { 0.0f, 0.0f };
 
-		/**
-		 * @brief Tracks the object ID of the persistent debug ray mesh.
-		 *
-		 * The debug ray is created once and its vertex data is updated in
-		 * place as the cursor/hand moves, instead of creating and destroying a
-		 * new GPU mesh on every input event. When set to
-		 * std::numeric_limits<size_t>::max(), no debug ray has been created
-		 * yet.
-		 */
-		size_t _debugRayObjectID = std::numeric_limits<size_t>::max();
-
 		private:
+		/**
+		 * @brief Grants the optional debug renderer access to the resource
+		 * manager.
+		 *
+		 * `DebugRenderer` uses this once, when it creates its first primitive,
+		 * to check that the material's vertex shader declares the per-instance
+		 * model matrix. Keeping the check behind a friend declaration avoids
+		 * adding a public query to the engine; see
+		 * `docs/DESIGN_DEBUG_RENDERER.md` §5.7.
+		 */
+		friend class DebugRenderer;
+
 		/**
 		 * @brief Handles viewport input for camera movement and rotation.
 		 *
@@ -762,21 +762,6 @@ namespace evan
 			float deltaTime);
 
 		/**
-		 * @brief Processes hand motion events for camera movement and rotation.
-		 * @param handMotionEvent The hand motion event to process.
-		 * @param position Current camera position (modified in place).
-		 * @param orientation Current camera orientation (modified in place).
-		 * @param movementSpeed Movement speed multiplier.
-		 * @param rotationSpeed Rotation speed multiplier.
-		 */
-		void handleHandMotionEvent(
-			const std::shared_ptr<utility::event::HandMotionEvent>
-				&handMotionEvent,
-			utility::graphic::PositionF &position,
-			utility::graphic::OrientationF &orientation, float movementSpeed,
-			float rotationSpeed, float deltaTime);
-
-		/**
 		 * @brief Processes thumb stick events for camera movement and rotation.
 		 *
 		 * The left hand thumb stick translates the camera relative to its
@@ -795,17 +780,6 @@ namespace evan
 			utility::graphic::PositionF &position,
 			utility::graphic::OrientationF &orientation, float movementSpeed,
 			float rotationSpeed, float deltaTime);
-
-		/**
-		 * @brief Updates the persistent debug ray visualization.
-		 *
-		 * Creates the debug ray mesh on the first call and updates its vertex
-		 * data in place on subsequent calls, avoiding the creation and
-		 * destruction of GPU buffers on every input event.
-		 *
-		 * @param ray The ray to visualize.
-		 */
-		void updateDebugRay(const utility::graphic::RayF &ray);
 
 		/**
 		 * @brief Tracks the last frame time for delta time calculation.

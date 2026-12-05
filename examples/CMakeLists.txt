@@ -37,6 +37,13 @@ if(BUILD_FOR_GLFW)
     add_subdirectory(base)
     add_subdirectory(poc)
     add_subdirectory(stress)
+
+    # Debug-renderer walkthrough (docs/DESIGN_DEBUG_RENDERER.md). The example
+    # includes DebugRenderer.hpp unconditionally, so its target only exists
+    # when the optional module is built.
+    if(BUILD_DEBUG_RENDERER)
+        add_subdirectory(debug)
+    endif()
 endif()
 
 if(BUILD_FOR_OPENXR AND BUILD_FOR_LINUX)

@@ -57,7 +57,43 @@ object ID, which can later be passed to `removeObject()`.
 The engine drives the frame loop: it polls events, updates state, records
 commands, and presents the image.
 
+## 6. Optional: debug visualisation
+
+When the library is built with `BUILD_DEBUG_RENDERER` (the default), the
+optional `evan::DebugRenderer` draws debug rays, lines and boxes. It lives
+outside the engine: feed it the events the application already receives and
+give it the view the frame will use.
+
+```cpp
+#include <evan/DebugRenderer.hpp>
+
+evan::DebugRenderer debug(engine);
+
+engine.setEventCallback(
+    [&debug](std::shared_ptr<utility::event::Event> &event) {
+        debug.onEvent(event);
+    });
+
+while (!platform->shouldClose()) {
+    engine.update();
+    debug.beginFrame(engine.getView());
+    engine.render();
+    engine.pollEvents();
+    debug.endFrame();
+}
+```
+
+`beginFrame()` must run after `Engine::update()` and before `Engine::render()`
+so the cursor ray uses the view of the frame being drawn. Disabling it at
+runtime (`debug.setEnabled(false)`) removes every primitive. The samples do
+not repeat this wiring: `evan::examples::runMainLoop()` owns the renderer and
+guards it with `EVAN_HAS_DEBUG_RENDERER`, so the examples also build when the
+option is off.
+
 ## Next steps
 
+- Run [`examples/debug`](../examples/debug) for a complete
+  debug-renderer walkthrough (box, lines, static ray, cursor ray and the
+  runtime toggle).
 - Read [How Evan Works](HOW_EVAN_WORKS.md) for the frame lifecycle.
 - Browse the [API reference](https://etib-corp.github.io/evan).

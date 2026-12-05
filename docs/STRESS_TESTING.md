@@ -89,6 +89,12 @@ Knobs can also be set through the environment:
 anything is created, so the counters and the present mode apply to the whole
 run. An explicit user value always wins.
 
+The harness also constructs the optional `evan::DebugRenderer` and disables it
+(`setEnabled(false)`) before the first frame, so debug geometry cannot appear in
+a measured draw list. Enable it only for interactive runs.
+
+## 3. Method
+
 ## 3. Method
 
 - **One process per configuration.** Each probe creates a window, a device,

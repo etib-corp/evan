@@ -7,7 +7,11 @@ code, and engine content stay separated.
 
 ```mermaid
 graph TD
-    Engine[Engine] --> Platform[Platform]
+    App[Application] --> Engine[Engine]
+    App --> DebugRenderer["DebugRenderer (optional)"]
+    DebugRenderer -.->|public API| Engine
+
+    Engine --> Platform[Platform]
     Engine --> Device[DeviceContext]
     Engine --> Swapchain[SwapchainContext]
     Engine --> Renderer[Renderer]
@@ -30,6 +34,10 @@ graph TD
 - **Geometry cache** is owned by the device context and hands out one shared
   `GPUMesh` per mesh content and material, so objects built from the same mesh
   share their vertex and index buffers instead of uploading them once each.
+- **Debug renderer** is optional (`BUILD_DEBUG_RENDERER`) and lives outside the
+  engine: the application feeds it input events and it draws unit primitives
+  placed by per-object transforms through the public `Engine` API. The engine
+  input path contains no debug drawing.
 
 ## Frame Lifecycle
 
@@ -62,6 +70,9 @@ buffer that was in flight on each slot.
 - `BUILD_FOR_GLFW` enables desktop platform support.
 - `BUILD_FOR_OPENXR` enables XR support.
 - Android-specific paths are enabled when the selected platform is Android.
+- `BUILD_DEBUG_RENDERER` (default `ON`) builds the optional `DebugRenderer`
+  and defines `EVAN_HAS_DEBUG_RENDERER` for consumers. Turn it off for release
+  artifacts; the samples guard their wiring with that macro.
 
 ## Design Goal
 

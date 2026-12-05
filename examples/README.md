@@ -8,6 +8,7 @@ source tree compiled for the platform of the build.
 examples/
 ├── common/      shared support: platform bootstrap, main loop, assets
 ├── base/        one cube, the smallest complete application
+├── debug/       optional DebugRenderer walkthrough
 ├── poc/         P3 proof-of-concept workload (docs/DESIGN_P3_OPTIMIZATIONS.md)
 ├── stress/      stress harness (docs/STRESS_TESTING.md)
 ├── xr-linux/    minimal OpenXR application on a Linux desktop
@@ -16,6 +17,12 @@ examples/
 
 `docs/DESIGN_EXAMPLES.md` explains why the layout looks like this and what an
 example may depend on.
+
+The samples that call `runMainLoop()` (`base`, `poc`, `xr-linux`) also drive
+the optional `evan::DebugRenderer` when it is built: the shared loop owns it,
+so the cursor ray works everywhere without each example repeating the wiring.
+`debug` and `stress` run their own loop because they need the handle — to
+toggle it, or to keep debug draws out of the measurements.
 
 ## Building
 
@@ -28,7 +35,7 @@ build the examples you need:
 cmake -S . -B build \
   -DBUILD_FOR_GLFW=ON -DBUILD_FOR_MACOS=ON \
   -DBUILD_EXAMPLES=ON
-cmake --build build --target base poc stress -j
+cmake --build build --target base poc stress debug -j
 ```
 
 Binaries and their assets land next to each other, which is what the engine
@@ -36,9 +43,12 @@ expects (`shaders/`, `textures/` are copied from `examples/common/assets`):
 
 ```text
 build/examples/base/base
+build/examples/debug/debug
 build/examples/poc/poc
 build/examples/stress/stress
 ```
+
+`debug` is only configured when `BUILD_DEBUG_RENDERER` is on (the default).
 
 ## base
 
@@ -50,6 +60,29 @@ one first.
 ```sh
 ./build/examples/base/base
 ```
+
+## debug
+
+A walkthrough of the optional `evan::DebugRenderer`. It draws one reference
+cube and, around it, a debug box, three axis lines and a static ray; moving the
+mouse also draws the cursor ray. Press **Space** to toggle the renderer at
+runtime. Like the other desktop examples it builds from one platform-agnostic
+source, and it is only configured when `BUILD_DEBUG_RENDERER` is on (the
+default).
+
+```sh
+cmake --build build --target debug -j
+./build/examples/debug/debug
+```
+
+Move the mouse for the cursor ray; **Space** enables or disables every debug
+primitive. Primitives are created once in local space and placed with
+`Engine::setObjectTransform()`. Disabling releases the engine objects while
+keeping their descriptors, so re-enabling restores them without re-issuing the
+draw calls. Unlike `runMainLoop()`, which owns its renderer, this example
+drives the loop itself because it needs the handle to toggle. See
+[`docs/DESIGN_DEBUG_RENDERER.md`](../docs/DESIGN_DEBUG_RENDERER.md) for the
+design.
 
 ## poc
 

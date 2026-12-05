@@ -74,6 +74,7 @@ examples/
 │       ├── glfw/WindowsPlatform.cpp
 │       └── openxr/LinuxPlatform.cpp
 ├── base/                   smallest complete application (one cube)
+├── debug/                  optional DebugRenderer walkthrough
 ├── poc/                    P3 proof-of-concept workload
 ├── stress/                 stress harness
 ├── xr-linux/               minimal OpenXR application on a Linux desktop
@@ -116,6 +117,15 @@ Two details are contractual:
 Because the factory exists in both backends, adding a platform is one file and
 one `if` in `common/CMakeLists.txt`; no example changes.
 
+`runMainLoop()` is also where the optional `evan::DebugRenderer` is wired
+(`docs/DESIGN_DEBUG_RENDERER.md` §7.2): when the build defines
+`EVAN_HAS_DEBUG_RENDERER`, the loop owns one, forwards every polled event to it
+and wraps each frame between `beginFrame()` and `endFrame()`. Keeping that
+inside `common/` is what lets `base`, `poc` and `xr-linux` keep the cursor ray
+without a single `#if` or debug include of their own. `debug` and `stress` do
+not use the helper: the walkthrough needs the renderer handle to toggle it at
+runtime, and the harness must keep debug draws out of its measurements.
+
 ## 5. Assets
 
 `examples/common/assets/` is the single copy of the shaders, their GLSL
@@ -131,12 +141,16 @@ The `fonts/` copy was dropped: no remaining example creates a
 
 | Configure | Targets added under `BUILD_EXAMPLES=ON` |
 | --- | --- |
-| `BUILD_FOR_GLFW` + `BUILD_FOR_MACOS` | `base`, `poc`, `stress` |
-| `BUILD_FOR_GLFW` + `BUILD_FOR_LINUX` | `base`, `poc`, `stress` |
-| `BUILD_FOR_GLFW` + `BUILD_FOR_WINDOWS` | `base`, `poc`, `stress` |
+| `BUILD_FOR_GLFW` + `BUILD_FOR_MACOS` | `base`, `poc`, `stress`, `debug`* |
+| `BUILD_FOR_GLFW` + `BUILD_FOR_LINUX` | `base`, `poc`, `stress`, `debug`* |
+| `BUILD_FOR_GLFW` + `BUILD_FOR_WINDOWS` | `base`, `poc`, `stress`, `debug`* |
 | `BUILD_FOR_OPENXR` + `BUILD_FOR_LINUX` | `xr-linux` |
 | `BUILD_FOR_OPENXR` + `BUILD_FOR_ANDROID` | `xr-android` (forwards to Gradle) |
 | `BUILD_DOCS_ONLY` | nothing (the file returns early) |
+
+`debug` is additionally gated on `BUILD_DEBUG_RENDERER` (default `ON`),
+because it includes `DebugRenderer.hpp` without a guard: the header rejects
+builds where the module is absent, and the file only makes sense with it.
 
 The desktop scenarios are gated on `BUILD_FOR_GLFW` on purpose: `stress` takes
 desktop-only arguments (`--present-mode`, window size) and `poc`/`base` are

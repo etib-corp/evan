@@ -73,6 +73,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Optional `evan::DebugRenderer` (`BUILD_DEBUG_RENDERER`, default `ON`,
+  runtime `setEnabled()`): draws debug rays, lines and boxes as unit
+  local-space meshes placed by the per-object instance transform, so moving a
+  primitive is a matrix write instead of a vertex-buffer update. The engine no
+  longer draws the cursor/hand debug ray — `updateDebugRay()`,
+  `handleHandMotionEvent()` and the debug object id are removed — and the
+  samples feed the renderer from their event callback (guarded by
+  `EVAN_HAS_DEBUG_RENDERER`), and `examples/debug` is a runnable
+  walkthrough of the box/line/ray API and the runtime toggle.
+  `-DBUILD_DEBUG_RENDERER=OFF` removes the module and the public define.
 - Geometry sharing and instanced merging (issue #175): objects built from
   identical mesh content (vertices, indices, counts and material) now share
   one `GPUMesh` through a content-keyed cache instead of uploading a copy

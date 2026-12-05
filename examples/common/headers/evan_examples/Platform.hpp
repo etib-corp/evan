@@ -81,6 +81,14 @@ namespace evan::examples
 	/**
 	 * @brief Runs the canonical update/render/poll loop.
 	 *
+	 * When the build includes the optional debug renderer
+	 * (`EVAN_HAS_DEBUG_RENDERER`), the loop owns one and drives it: every
+	 * polled event is forwarded to it and each frame is wrapped between
+	 * `beginFrame()` and `endFrame()`. An example that needs a handle on the
+	 * renderer — the `debug` walkthrough, which toggles it at runtime, or the
+	 * stress harness, which must keep debug draws out of its measurements —
+	 * runs its own loop instead.
+	 *
 	 * @param engine Engine to drive.
 	 * @param platform Platform that reports whether the window is still open.
 	 * @param maxFrames Frames to run before returning; 0 runs until the

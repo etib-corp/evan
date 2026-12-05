@@ -22,6 +22,14 @@
 
 #include "evan_examples/Platform.hpp"
 
+#ifdef EVAN_HAS_DEBUG_RENDERER
+	#include <memory>
+
+	#include <utility/event/event.hpp>
+
+	#include <evan/DebugRenderer.hpp>
+#endif
+
 namespace evan::examples
 {
 	void runMainLoop(evan::Engine &engine, evan::IPlatform &platform,
@@ -29,10 +37,27 @@ namespace evan::examples
 	{
 		std::size_t frame = 0;
 
+		// The debug renderer lives outside the engine: it needs the events the
+		// loop already polls and the view of the frame being drawn.
+#ifdef EVAN_HAS_DEBUG_RENDERER
+		evan::DebugRenderer debugRenderer(engine);
+
+		engine.setEventCallback(
+			[&debugRenderer](std::shared_ptr<utility::event::Event> &event) {
+				debugRenderer.onEvent(event);
+			});
+#endif
+
 		while (!platform.shouldClose()) {
 			engine.update();
+#ifdef EVAN_HAS_DEBUG_RENDERER
+			debugRenderer.beginFrame(engine.getView());
+#endif
 			engine.render();
 			engine.pollEvents();
+#ifdef EVAN_HAS_DEBUG_RENDERER
+			debugRenderer.endFrame();
+#endif
 
 			++frame;
 			if (maxFrames != 0 && frame >= maxFrames) {

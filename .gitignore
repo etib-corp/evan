@@ -8,3 +8,6 @@ __pycache__/
 # Claude Code local files
 .claude/settings.local.json
 .claude/worktrees/
+
+# VS Code local editor configuration (machine-specific paths)
+.vscode/
