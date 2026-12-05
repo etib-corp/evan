@@ -85,13 +85,14 @@ while (!platform->shouldClose()) {
 
 `beginFrame()` must run after `Engine::update()` and before `Engine::render()`
 so the cursor ray uses the view of the frame being drawn. Disabling it at
-runtime (`debug.setEnabled(false)`) removes every primitive. The samples guard
-this wiring with `EVAN_HAS_DEBUG_RENDERER`, so they also build when the option
-is off.
+runtime (`debug.setEnabled(false)`) removes every primitive. The samples do
+not repeat this wiring: `evan::examples::runMainLoop()` owns the renderer and
+guards it with `EVAN_HAS_DEBUG_RENDERER`, so the examples also build when the
+option is off.
 
 ## Next steps
 
-- Run [`examples/GLFW-debug`](../examples/GLFW-debug) for a complete
+- Run [`examples/debug`](../examples/debug) for a complete
   debug-renderer walkthrough (box, lines, static ray, cursor ray and the
   runtime toggle).
 - Read [How Evan Works](HOW_EVAN_WORKS.md) for the frame lifecycle.

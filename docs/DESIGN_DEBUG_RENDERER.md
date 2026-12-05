@@ -667,17 +667,36 @@ The guards keep `BUILD_EXAMPLES=ON` working with
 `-DBUILD_DEBUG_RENDERER=OFF`: the samples then build exactly as before the
 feature existed, without the ray.
 
-The six GLFW samples (`linux-base`, `linux-poc`, `macos-base`, `macos-poc`,
-`windows-base`, `stress`) and the two OpenXR samples (`linux-base`,
-`android-base`) should adopt this shape so the green ray keeps working exactly
-where it works today. `GLFW-stress` may opt out with `debug.setEnabled(false)`
-to keep measurements free of debug draws, which is itself a reason the feature
-must be switchable at runtime.
+The samples do not repeat that block. The desktop and OpenXR Linux examples run
+the loops of `examples/common` (`base`, `poc`, `xr-linux`), so the wiring lives
+once, in `evan::examples::runMainLoop()`:
+
+```cpp
+// examples/common/sources/MainLoop.cpp
+#ifdef EVAN_HAS_DEBUG_RENDERER
+    evan::DebugRenderer debugRenderer(engine);
+
+    engine.setEventCallback(
+        [&debugRenderer](std::shared_ptr<utility::event::Event> &event) {
+            debugRenderer.onEvent(event);
+        });
+#endif
+```
+
+`stress` keeps its own loop because it times each frame: it creates no
+renderer, so the green ray is absent from its measurements, which is itself a
+reason the feature must be switchable at runtime. `xr-android` keeps its own
+loop too (the Gradle entry point owns the lifecycle) and carries the block
+above.
+
+Because the wiring sits behind `common/`, the examples stay free of `#if`
+guards and of any debug include; `runMainLoop()` simply has no renderer when
+the module is off, and the rest of the loop is unchanged.
 
 ### 7.3 Dedicated example
 
-[`examples/GLFW-debug`](../examples/GLFW-debug) is the walkthrough for the API.
-It builds on macOS, Linux and Windows from one source and demonstrates:
+[`examples/debug`](../examples/debug) is the walkthrough for the API. It builds
+on macOS, Linux and Windows from one source and demonstrates:
 
 - a reference cube plus `drawBox()`, three `drawLine()` axis markers and a
   static `drawRay()` — each created once and placed by a transform;
@@ -687,7 +706,9 @@ It builds on macOS, Linux and Windows from one source and demonstrates:
   box, lines and ray without re-issuing the draw calls.
 
 The example is configured only when `BUILD_DEBUG_RENDERER` is on, and is
-documented in `examples/README.md`.
+documented in `examples/README.md`. It runs its own loop rather than calling
+`runMainLoop()`: it needs the `DebugRenderer` handle for the **Space** toggle,
+which the shared loop keeps private.
 
 ---
 
@@ -1003,7 +1024,7 @@ they are scheduled.
       renderer before measuring.
 - [ ] `README.md` — only if the design docs list is considered a user-facing
       index; otherwise leave it to `docs/`.
-- [x] `examples/GLFW-debug` — dedicated walkthrough (box, lines, static ray,
+- [x] `examples/debug` — dedicated walkthrough (box, lines, static ray,
       cursor ray, runtime toggle).
 - [x] Doxygen comments on every public `DebugRenderer` member (the project
       builds with `WARN_IF_UNDOCUMENTED`).

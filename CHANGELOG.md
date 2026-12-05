@@ -67,6 +67,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2026.4.19] - 2026-12-04
 
+## [2026.4.20] - 2026-12-05
+
 ## [Unreleased]
 
 ### Added
@@ -78,7 +80,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   longer draws the cursor/hand debug ray — `updateDebugRay()`,
   `handleHandMotionEvent()` and the debug object id are removed — and the
   samples feed the renderer from their event callback (guarded by
-  `EVAN_HAS_DEBUG_RENDERER`), and `examples/GLFW-debug` is a runnable
+  `EVAN_HAS_DEBUG_RENDERER`), and `examples/debug` is a runnable
   walkthrough of the box/line/ray API and the runtime toggle.
   `-DBUILD_DEBUG_RENDERER=OFF` removes the module and the public define.
 - Geometry sharing and instanced merging (issue #175): objects built from

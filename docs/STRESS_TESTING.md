@@ -1,7 +1,7 @@
 # Stress testing the renderer — finding the engine limits
 
 Status: implemented (issue #173). Harness: [`scripts/run-stress.sh`](../scripts/run-stress.sh),
-workload: [`examples/GLFW-stress`](../examples/GLFW-stress).
+workload: [`examples/stress`](../examples/stress).
 
 This page explains how to find *how far the engine goes*: how many meshes and
 how many distinct pipelines it can hold at a given frame-rate threshold, and
@@ -63,8 +63,8 @@ Output directory default: `build/stress-results/<UTC timestamp>/`.
 ### The example directly
 
 ```sh
-cd build/examples/GLFW-stress
-NO_COLOR=1 UTILITY_LOG_LEVEL=warning ./GLFW-stress \
+cd build/examples/stress
+NO_COLOR=1 UTILITY_LOG_LEVEL=warning ./stress \
   --meshes 2000 --pipelines 4 --frames 240 --warmup 60 \
   --present-mode mailbox --csv /tmp/stress.csv
 ```

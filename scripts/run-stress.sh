@@ -2,7 +2,7 @@
 #
 # run-stress.sh -- find the limit of the Evan renderer (issue #173).
 #
-# Drives the GLFW-stress example to answer, for every frame-rate threshold:
+# Drives the stress example to answer, for every frame-rate threshold:
 #
 #   * how many meshes (draw calls) the engine holds the threshold with,
 #   * how many distinct pipelines it holds the threshold with,
@@ -35,8 +35,8 @@
 #   --window WxH            Window size (default 800x600)
 #   --build-root DIR        CMake build directory (default <repo>/build)
 #   --example-dir DIR       Example binary directory
-#                           (default <build-root>/examples/GLFW-stress)
-#   --exe NAME              Executable name (default GLFW-stress)
+#                           (default <build-root>/examples/stress)
+#   --exe NAME              Executable name (default stress)
 #   --out DIR               Result directory (default <build-root>/stress-
 #                           results/<UTC timestamp>)
 #   --timeout SECONDS       Watchdog for one probe (default 300)
@@ -68,7 +68,7 @@ REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 
 BUILD_ROOT="$REPO_ROOT/build"
 EXAMPLE_DIR=""
-EXE_NAME="GLFW-stress"
+EXE_NAME="stress"
 THRESHOLDS="120 100 75 60 30 24"
 MESHES_MAX=131072
 PIPELINES_MAX=32
