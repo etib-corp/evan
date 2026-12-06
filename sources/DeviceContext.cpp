@@ -134,8 +134,9 @@ evan::DeviceContext::DeviceContext(const IPlatform &platform)
 {
 }
 
-evan::DeviceContext::DeviceContext(
-	const IPlatform &platform, const std::filesystem::path &pipelineCachePath)
+evan::DeviceContext::DeviceContext(const IPlatform &platform,
+								   utility::SystemIO &systemIO,
+								   std::filesystem::path pipelineCachePath)
 {
 	this->getLogger().info() << "Initializing device context...";
 
@@ -157,7 +158,8 @@ evan::DeviceContext::DeviceContext(
 
 	this->getLogger().info() << "Creating pipeline cache...";
 	_pipelineCache.init(_deviceBackend->getDevice(),
-						_deviceBackend->getPhysicalDevice(), pipelineCachePath);
+						_deviceBackend->getPhysicalDevice(), systemIO,
+						pipelineCachePath);
 }
 
 evan::DeviceContext::~DeviceContext()
