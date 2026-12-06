@@ -301,8 +301,8 @@ _deviceContext = std::make_shared<DeviceContext>(
     evan::resolvePipelineCachePath(*_ressourceProvider, *platform));
 ```
 
-Add a small free function (new `sources/PipelineCachePath.cpp` and private /
-public header, or an anonymous helper in `Engine.cpp`):
+Add a small free function (`headers/evan/PipelineCachePath.hpp` and
+`sources/PipelineCachePath.cpp`):
 
 ```cpp
 namespace evan
@@ -312,59 +312,94 @@ namespace evan
     std::filesystem::path
         resolvePipelineCachePath(const utility::RessourceProvider &provider,
                                  const IPlatform &platform);
+
+    /// Same policy applied to one explicit root, without a provider.
+    std::filesystem::path
+        resolvePipelineCachePath(const std::filesystem::path &cacheRoot);
 }
 ```
 
 Moving the env-var/file-name policy out of `IPlatform` into one function keeps
 the policy testable without a fake platform, and lets the provider/root win
-when it has one.
+when it has one. The environment variables are decoded once, in an
+anonymous-namespace helper shared by both overloads.
 
-### 6.4 `IPlatform`: remove cache responsibilities
+The root overload exists so `IPlatform::getPipelineCachePath()` can stay as a
+source-compatible shim: it delegates to `resolvePipelineCachePath(getCacheRoot())`
+and therefore keeps exactly its previous behavior until #198 removes it.
 
-Target end state:
+While #196 is not merged the resolver result is handed to `DeviceContext`
+through a path-only overload:
 
-- Delete `getPipelineCachePath()` and `getDefaultCacheRoot()`.
-- If the application still needs the OS cache root to build its `SystemIO`,
-  replace them with one public, non-virtual-by-default accessor:
+```cpp
+DeviceContext(const IPlatform &platform,
+              const std::filesystem::path &pipelineCachePath);
+```
+
+The platform-only constructor still exists and delegates with
+`platform.getPipelineCachePath()`. Once #196 lands, the `utility::SystemIO &`
+parameter of §6.2 is added in front of the path and the shim constructor is
+dropped.
+
+### 6.4 `IPlatform`: move cache policy out
+
+What phase 3 lands (public API addition only, no ABI break for existing
+callers):
+
+- Add the public root accessor, so applications and the resolver can read the
+  OS directory:
 
   ```cpp
   /// Directory the platform allows the application to write user data to.
   /// Empty when the platform has none.
   [[nodiscard]] virtual std::filesystem::path getCacheRoot() const
   {
-      return {};
+      return this->getDefaultCacheRoot();
   }
   ```
 
-  and move the per-OS bodies there (same logic, different name and no
-  pipeline-cache wording).
-- If examples pass the root to `DefaultSystemIO`, this accessor is used in
-  `main`, not inside evan. If the provider is configured elsewhere, even this
-  accessor can be removed from `IPlatform`.
+  The per-OS bodies stay in `getDefaultCacheRoot()`, so no platform class
+  changes.
+- `getPipelineCachePath()` stays, documented as a compatibility shim that
+  delegates to the resolver. It is no longer called inside evan.
 
-This is a public API change (virtual methods, ABI) and needs explicit approval
-per `AGENTS.md` before implementation.
+Target end state, left to #198:
+
+- Delete `getPipelineCachePath()` and `getDefaultCacheRoot()`.
+- Decide whether `getCacheRoot()` stays, or whether the application builds its
+  `SystemIO` root from somewhere else.
+
+Deleting the methods is a public API change (virtual methods, ABI) and needs
+explicit approval per `AGENTS.md`.
 
 ### 6.5 Examples
 
-Desktop examples currently do:
+Desktop examples used to build the IO without a root:
 
 ```cpp
 auto systemIO = std::make_shared<utility::DefaultSystemIO>();
 auto ressourceProvider = std::make_shared<utility::RessourceProvider>(*systemIO);
 ```
 
-If `DefaultSystemIO` gains a writable root, examples become:
+They now pass the platform cache root, so the provider resolves the pipeline
+cache under it:
 
 ```cpp
+auto platform  = evan::examples::createPlatform(options);
+auto resources = evan::examples::createResources(*platform);
+
+// examples/common/sources/Resources.cpp
 auto systemIO =
-    std::make_shared<utility::DefaultSystemIO>(platform->getCacheRoot());
+    std::make_shared<utility::DefaultSystemIO>(platform.getCacheRoot());
 auto ressourceProvider =
     std::make_shared<utility::RessourceProvider>(*systemIO);
 ```
 
-Android already has an application-specific cache directory; pass it to
-`AndroidSystemIO` next to the asset manager.
+The platform is therefore created before the resources in every example.
+Android already has an application-specific cache directory; the example
+creates `AndroidXrPlatform` first and passes its `getCacheRoot()` to
+`AndroidSystemIO` next to the asset manager. An empty root there only disables
+persistence, with an info log.
 
 The `evan::Engine` constructor signature does not change, so guillaume and
 xider are unaffected.
@@ -391,7 +426,7 @@ in four reviewable steps.
    corrupt-blob, and no-temporary-file tests; manual run shows the cache is
    reused across two launches.
 
-3. **Evan, path ownership (internal).**
+3. **Evan, path ownership (internal).** *Landed in #197.*
    Move environment-variable/file-name policy into
    `resolvePipelineCachePath`. Use the provider's writable root when present,
    fall back to the platform root. Update examples.
@@ -420,10 +455,11 @@ Unit tests (`tests/sources/test_pipeline_cache.cpp`, plus a fake IO):
 | `CreateLeavesNoTemporaryFile` | directory contains only the cache file |
 | `ReadDropsBlobFromAssetCache` | provider/IO memory does not retain the blob |
 | `RejectsBlobFromAnotherDevice` | existing validation tests keep passing |
-| `UsesProviderWritableRoot` | path is `<root>/evan/pipeline.bin` |
-| `HonorsCacheDirectoryOverride` | `EVAN_PIPELINE_CACHE_DIR` wins |
-| `DisableSwitchReturnsNoPath` | `EVAN_PIPELINE_CACHE_DISABLE` disables |
-| `NoWritableRootDisablesPersistence` | empty path, cache stays in memory |
+| `UsesProviderWritableRoot` / `ProviderRootWins` | path is `<root>/evan/pipeline.bin` |
+| `HonorsCacheDirectoryOverride` / `OverrideWins` | `EVAN_PIPELINE_CACHE_DIR` wins |
+| `DisableSwitch` / `DisableSwitchZero` | `EVAN_PIPELINE_CACHE_DISABLE` disables unless `0` |
+| `NoWritableLocation` / `PlatformRootFallback` | empty path or platform root, never a failure |
+| `EmptyOverrideFallsThrough` | an empty override keeps the provider/platform root |
 | `AndroidWritableRootRequired` (Android-only) | APK path refused, app cache path accepted |
 
 Integration check (manual, not CI): run a GLFW example twice, confirm the
