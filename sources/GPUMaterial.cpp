@@ -9,6 +9,8 @@
 
 #include <stb_image.h>
 
+#include <utility>
+
 #include "evan/Renderer.hpp"
 
 evan::GPUMaterial::GPUMaterial(std::shared_ptr<DeviceContext> deviceContext,
@@ -57,6 +59,26 @@ evan::GPUMaterial::GPUMaterial(std::shared_ptr<DeviceContext> deviceContext,
 		renderer.getDescriptorPool(), renderer.getUniformBuffers());
 
 	_uploadedVersion = material.getVersion();
+}
+
+evan::GPUMaterial::GPUMaterial(
+	std::shared_ptr<DeviceContext> deviceContext, const Renderer &renderer,
+	uint32_t shaderID, std::vector<std::shared_ptr<GPUTexture>> textures,
+	utility::graphic::AlphaMode alphaMode)
+	: _textures(std::move(textures))
+	, _shaderID(shaderID)
+	, _alphaMode(alphaMode)
+	, _deviceContext(deviceContext)
+{
+	this->getLogger().info()
+		<< "Initializing GPUMaterial from prebuilt textures with shader ID: "
+		<< shaderID << "...";
+
+	_descriptorPool = renderer.getDescriptorPool();
+	this->createDescriptorSets(deviceContext->getDeviceBackend()->getDevice(),
+							   renderer.getDescriptorSetLayout(),
+							   renderer.getDescriptorPool(),
+							   renderer.getUniformBuffers());
 }
 
 evan::GPUMaterial::~GPUMaterial()

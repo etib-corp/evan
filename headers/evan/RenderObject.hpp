@@ -156,6 +156,25 @@ namespace evan
 		 */
 		[[nodiscard]] const std::string &getPipelineLayer() const;
 
+		/**
+		 * @brief Sets whether the object is drawn by offscreen render targets.
+		 *
+		 * Objects that sample a render target must be excluded from the
+		 * offscreen pass that fills it: sampling the image a pass is writing
+		 * is a feedback loop. The default is visible, so only the displaying
+		 * object has to opt out.
+		 *
+		 * @param visible True to draw the object in offscreen passes.
+		 */
+		void setOffscreenVisible(bool visible) noexcept;
+
+		/**
+		 * @brief Whether the object is drawn by offscreen render targets.
+		 *
+		 * @return True when offscreen passes draw the object.
+		 */
+		[[nodiscard]] bool isOffscreenVisible() const noexcept;
+
 		protected:
 		/**
 		 * Model transform applied to every mesh of this object.
@@ -166,6 +185,11 @@ namespace evan
 		 * transform.
 		 */
 		glm::mat4 _transform = glm::mat4(1.0f);
+
+		/**
+		 * @brief Whether offscreen render passes draw this object.
+		 */
+		bool _offscreenVisible = true;
 
 		/**
 		 * Device the meshes of this object were created on.

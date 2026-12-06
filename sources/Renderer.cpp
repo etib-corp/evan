@@ -7,9 +7,11 @@
 
 #include "evan/Renderer.hpp"
 
+#include "evan/ASwapchainImage.hpp"
 #include "evan/Bounds.hpp"
 #include "evan/DeferredDeletionQueue.hpp"
 #include "evan/Frustum.hpp"
+#include "evan/RenderTarget.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -285,6 +287,11 @@ namespace evan
 		///< Material generation both caches above were resolved for.
 		uint64_t materialGeneration = 0;
 
+		///< Pipeline set both caches above were resolved for. The swapchain
+		///< and offscreen passes select different pipelines for the same
+		///< material, so switching passes must invalidate the cache.
+		const void *materialPipelineSet = nullptr;
+
 		///< Descriptor sets and textures replaced by a material update, kept
 		///< until every frame slot that may still reference them has
 		///< completed a frame.
@@ -325,8 +332,8 @@ evan::Renderer::Renderer(std::shared_ptr<DeviceContext> deviceContext,
 	this->createDescriptorSetLayout(
 		deviceContext->getDeviceBackend()->getDevice());
 	this->createGraphicsPipelines(
-		deviceContext->getDeviceBackend()->getDevice(), renderPass,
-		msaaSamples);
+		deviceContext->getDeviceBackend()->getDevice(), renderPass, msaaSamples,
+		_pipelines, true);
 	this->createDescriptorPool(
 		deviceContext->getDeviceBackend()->getDevice(),
 		1000);	  // TODO: Change this with the AssetManager when it will be
@@ -410,6 +417,18 @@ void evan::Renderer::destroy(VkDevice device)
 		vkDestroyPipeline(device, pipeline, nullptr);
 	}
 	_pipelines.clear();
+
+	this->getLogger().info() << "Destroying offscreen pipelines...";
+	for (const auto &[_, pipeline]: _offscreenPipelines) {
+		vkDestroyPipeline(device, pipeline, nullptr);
+	}
+	_offscreenPipelines.clear();
+
+	if (_offscreenRenderPass != VK_NULL_HANDLE) {
+		vkDestroyRenderPass(device, _offscreenRenderPass, nullptr);
+		_offscreenRenderPass = VK_NULL_HANDLE;
+	}
+	_offscreenPipelinesReady = false;
 
 	// Pipeline layouts reference the descriptor set layout, so they have to be
 	// destroyed before it.
@@ -496,6 +515,56 @@ std::shared_ptr<evan::RenderObject>
 	return _objects.get(objectID);
 }
 
+bool evan::Renderer::setObjectOffscreenVisible(size_t objectID, bool visible)
+{
+	auto object = _objects.get(objectID);
+	if (!object) {
+		return false;
+	}
+	object->setOffscreenVisible(visible);
+	return true;
+}
+
+void evan::Renderer::buildMeshList(bool offscreen)
+{
+	// Flatten the registered meshes into the frame scratch once: the vectors
+	// keep their capacity across frames and raw pointers avoid copying every
+	// shared_ptr per view. The registry keeps the objects alive for the whole
+	// frame. The transform is read from the object, not from the mesh: one
+	// GPUMesh may be shared by several objects, each with its own transform.
+	// The world-space bounds are transformed here, once per object, because
+	// they are the same for every view: the per-view passes only test them.
+	std::vector<GPUMesh *> &meshes			  = _drawScratch->meshes;
+	std::vector<glm::mat4> &transforms		  = _drawScratch->transforms;
+	std::vector<MeshWorldBounds> &worldBounds = _drawScratch->worldBounds;
+	meshes.clear();
+	transforms.clear();
+	worldBounds.clear();
+	_objects.forEach(
+		[&meshes, &transforms, &worldBounds,
+		 offscreen](std::size_t, const std::shared_ptr<RenderObject> &object) {
+			if (offscreen && !object->isOffscreenVisible()) {
+				return;
+			}
+
+			const glm::mat4 &transform = object->getTransform();
+
+			for (const auto &mesh: object->getMeshes()) {
+				meshes.push_back(mesh.get());
+				transforms.push_back(transform);
+
+				MeshWorldBounds extent;
+				extent.box = transformedBounds(mesh->getBounds(), transform);
+				if (!extent.isEmpty()) {
+					const auto center = extent.box.center();
+					extent.center	  = glm::vec3(center.x, center.y, center.z);
+					extent.radius	  = extent.box.radius();
+				}
+				worldBounds.push_back(extent);
+			}
+		});
+}
+
 evan::Error evan::Renderer::drawFrame(const DeviceContext &deviceContext,
 									  ASwapchainContext &swapchainContext)
 {
@@ -569,38 +638,9 @@ evan::Error evan::Renderer::drawFrame(const DeviceContext &deviceContext,
 	// slot has completed for every resource in the deferred deletion queue.
 	this->flushDeferredDeletions();
 
-	// Flatten the registered meshes into the frame scratch once: the vectors
-	// keep their capacity across frames and raw pointers avoid copying every
-	// shared_ptr per view. The registry keeps the objects alive for the whole
-	// frame. The transform is read from the object, not from the mesh: one
-	// GPUMesh may be shared by several objects, each with its own transform.
-	// The world-space bounds are transformed here, once per object, because
-	// they are the same for every view: the per-view passes only test them.
-	std::vector<GPUMesh *> &meshes			  = _drawScratch->meshes;
-	std::vector<glm::mat4> &transforms		  = _drawScratch->transforms;
-	std::vector<MeshWorldBounds> &worldBounds = _drawScratch->worldBounds;
-	meshes.clear();
-	transforms.clear();
-	worldBounds.clear();
-	_objects.forEach(
-		[&meshes, &transforms, &worldBounds](
-			std::size_t, const std::shared_ptr<RenderObject> &object) {
-			const glm::mat4 &transform = object->getTransform();
-
-			for (const auto &mesh: object->getMeshes()) {
-				meshes.push_back(mesh.get());
-				transforms.push_back(transform);
-
-				MeshWorldBounds extent;
-				extent.box = transformedBounds(mesh->getBounds(), transform);
-				if (!extent.isEmpty()) {
-					const auto center = extent.box.center();
-					extent.center	  = glm::vec3(center.x, center.y, center.z);
-					extent.radius	  = extent.box.radius();
-				}
-				worldBounds.push_back(extent);
-			}
-		});
+	this->buildMeshList(false);
+	std::vector<GPUMesh *> &meshes	   = _drawScratch->meshes;
+	std::vector<glm::mat4> &transforms = _drawScratch->transforms;
 
 	// Every drawn mesh consumes one transform slot per view. Grow the instance
 	// buffer before recording any view: reallocating it while a recorded
@@ -725,10 +765,12 @@ evan::Error evan::Renderer::drawFrame(const DeviceContext &deviceContext,
 			evan::ScopedTimer timer		= _stats.timer(_stats.record);
 			evan::ScopedTimer slotTimer = _stats.timer(_stats.recordView[0]);
 			frame.resetCommandBuffer(0);
-			this->recordCommandBuffer(swapchainContext.getRenderPass(),
+			this->recordCommandBuffer(frame, frame.getCommandBuffer(0),
+									  swapchainContext.getRenderPass(),
 									  imageSet.getFramebuffer(acquiredImage[s]),
-									  imageSet.getExtent(), 0, views, meshes,
-									  transforms);
+									  imageSet.getExtent(), 0,
+									  _currentFrameIndex, views, meshes,
+									  transforms, _pipelines, true);
 		}
 
 		VkPipelineStageFlags waitStages[] = {
@@ -779,11 +821,12 @@ evan::Error evan::Renderer::drawFrame(const DeviceContext &deviceContext,
 					_stats.timer(_stats.recordView[i]);
 				frame.resetCommandBuffer(i);
 				this->recordCommandBuffer(
+					frame, frame.getCommandBuffer(i),
 					swapchainContext.getRenderPass(),
 					imageSet.getFramebuffer(acquiredImage[s]),
-					imageSet.getExtent(), i,
+					imageSet.getExtent(), i, _currentFrameIndex,
 					std::span<const utility::graphic::ViewF>(&view.view, 1),
-					meshes, transforms);
+					meshes, transforms, _pipelines, true);
 			}
 
 			VkPipelineStageFlags waitStages[] = {
@@ -901,6 +944,186 @@ evan::Error evan::Renderer::drawFrame(const DeviceContext &deviceContext,
 	return Error::Ok;
 }
 
+std::shared_ptr<evan::RenderTarget>
+	evan::Renderer::createRenderTarget(uint32_t width, uint32_t height)
+{
+	if (!_offscreenPipelinesReady) {
+		if (!this->createOffscreenRenderPass()
+			|| !this->createOffscreenPipelines()) {
+			return nullptr;
+		}
+		_offscreenPipelinesReady = true;
+	}
+
+	auto target = std::make_shared<RenderTarget>(
+		_deviceContext, _offscreenDepthFormat, VkExtent2D { width, height });
+	if (!target->isValid()) {
+		this->getLogger().error() << "Failed to create a render target.";
+		return nullptr;
+	}
+	return target;
+}
+
+bool evan::Renderer::createOffscreenRenderPass()
+{
+	this->getLogger().info() << "Creating the offscreen render pass...";
+
+	if (_offscreenRenderPass != VK_NULL_HANDLE) {
+		return true;
+	}
+
+	_offscreenDepthFormat = ASwapchainImage::findDepthFormat(
+		_deviceContext->getDeviceBackend()->getPhysicalDevice());
+	if (_offscreenDepthFormat == VK_FORMAT_UNDEFINED) {
+		this->getLogger().error()
+			<< "No supported depth format for the offscreen render pass.";
+		return false;
+	}
+
+	_offscreenRenderPass = RenderTarget::createRenderPassHandle(
+		_deviceContext->getDeviceBackend()->getDevice(),
+		RenderTarget::kColorFormat, _offscreenDepthFormat);
+
+	if (_offscreenRenderPass == VK_NULL_HANDLE) {
+		this->getLogger().error()
+			<< "Failed to create the offscreen render pass.";
+		return false;
+	}
+	return true;
+}
+
+bool evan::Renderer::createOffscreenPipelines()
+{
+	this->getLogger().info() << "Creating offscreen graphics pipelines...";
+
+	if (_offscreenRenderPass == VK_NULL_HANDLE) {
+		return false;
+	}
+
+	this->createGraphicsPipelines(
+		_deviceContext->getDeviceBackend()->getDevice(), _offscreenRenderPass,
+		VK_SAMPLE_COUNT_1_BIT, _offscreenPipelines, false);
+
+	const std::size_t expected =
+		_ressourceManager->getShaders().size() * 2u * 3u;
+	std::size_t created = 0;
+	for (const auto &[variant, pipeline]: _offscreenPipelines) {
+		(void)variant;
+		if (pipeline != VK_NULL_HANDLE) {
+			++created;
+		}
+	}
+	if (created < expected) {
+		this->getLogger().error() << "Only " << created << " of " << expected
+								  << " offscreen pipelines were created.";
+		return false;
+	}
+	return true;
+}
+
+evan::Error evan::Renderer::drawOffscreen(const DeviceContext &deviceContext,
+										  RenderTarget &target,
+										  const utility::graphic::ViewF &view)
+{
+	if (!target.isValid()) {
+		this->getLogger().error()
+			<< "Cannot draw into an invalid render target.";
+		return Error::RuntimeError;
+	}
+
+	if (_frames.empty()) {
+		this->getLogger().error()
+			<< "Cannot draw offscreen before the frames were created.";
+		return Error::RuntimeError;
+	}
+
+	this->getLogger().info()
+		<< "Drawing offscreen frame into a " << target.getExtent().width << "x"
+		<< target.getExtent().height << " target...";
+
+	auto device = deviceContext.getDeviceBackend()->getDevice();
+	auto queue	= deviceContext.getGraphicsQueue();
+
+	// Pull in any resource changes and submit the uploads they scheduled, so
+	// the recording below is ordered after them.
+	_ressourceManager->sync();
+	_deviceContext->getTransferManager().flush();
+
+	// The offscreen draw reuses the per-frame uniform, instance and descriptor
+	// resources of the main frame loop. Wait for every frame using them to
+	// complete first, so the CPU never writes a buffer the GPU still reads.
+	for (const auto &frame: _frames) {
+		const VkResult waitResult =
+			vkWaitForFences(device, 1, &frame->_inFlight, VK_TRUE, UINT64_MAX);
+		if (waitResult != VK_SUCCESS) {
+			this->getLogger().error()
+				<< "Failed to wait for an in-flight fence before the "
+				   "offscreen draw.";
+			return mapVkResult(waitResult);
+		}
+	}
+
+	this->buildMeshList(true);
+	auto &frame = *_frames[_currentFrameIndex];
+	frame.ensureInstanceCapacity(_drawScratch->meshes.size());
+
+	// The offscreen draw is a single view, so it always uses the first
+	// per-frame view slot. The descriptor set slot stays the frame slot, which
+	// is what selects the matching uniform buffer of that frame.
+	constexpr std::size_t offscreenViewSlot = 0;
+	{
+		evan::ScopedTimer timer = _stats.timer(_stats.updateUniform);
+		this->updateUniformBuffer(view, offscreenViewSlot);
+	}
+
+	target.resetCommandBuffer();
+	{
+		evan::ScopedTimer timer = _stats.timer(_stats.record);
+		this->recordCommandBuffer(
+			frame, target.getCommandBuffer(), target.getRenderPass(),
+			target.getFramebuffer(), target.getExtent(), offscreenViewSlot,
+			_currentFrameIndex,
+			std::span<const utility::graphic::ViewF>(&view, 1),
+			_drawScratch->meshes, _drawScratch->transforms, _offscreenPipelines,
+			false, target.getColorImage(), false);
+	}
+
+	const VkCommandBuffer commandBuffer = target.getCommandBuffer();
+	const VkFence fence					= target.getFence();
+
+	VkSubmitInfo submitInfo {};
+	submitInfo.sType			  = VK_STRUCTURE_TYPE_SUBMIT_INFO;
+	submitInfo.commandBufferCount = 1;
+	submitInfo.pCommandBuffers	  = &commandBuffer;
+
+	vkResetFences(device, 1, &fence);
+
+	VkResult submitResult;
+	{
+		evan::ScopedTimer timer = _stats.timer(_stats.submit);
+		submitResult			= vkQueueSubmit(queue, 1, &submitInfo, fence);
+	}
+	if (submitResult != VK_SUCCESS) {
+		this->getLogger().error()
+			<< "Failed to submit the offscreen draw command buffer.";
+		return mapVkResult(submitResult);
+	}
+
+	VkResult waitResult;
+	{
+		evan::ScopedTimer timer = _stats.timer(_stats.renderWait);
+		waitResult = vkWaitForFences(device, 1, &fence, VK_TRUE, UINT64_MAX);
+	}
+	if (waitResult != VK_SUCCESS) {
+		this->getLogger().error()
+			<< "Failed to wait for the offscreen draw to complete.";
+		return mapVkResult(waitResult);
+	}
+
+	this->getLogger().info() << "Offscreen frame drawn successfully.";
+	return Error::Ok;
+}
+
 bool evan::Renderer::viewOwnsInFlightFence(std::size_t viewIndex,
 										   std::size_t viewCount) noexcept
 {
@@ -981,14 +1204,6 @@ std::optional<evan::CullMode>
 	return it->second;
 }
 
-VkPipeline evan::Renderer::pipelineFor(uint32_t shaderID, BlendMode blendMode,
-									   CullMode cullMode) const
-{
-	const auto it =
-		_pipelines.find(PipelineVariant { shaderID, blendMode, cullMode });
-	return it != _pipelines.end() ? it->second : VK_NULL_HANDLE;
-}
-
 /////////////////////
 // Private methods //
 /////////////////////
@@ -1042,9 +1257,9 @@ void evan::Renderer::createDescriptorSetLayout(VkDevice device)
 	this->getLogger().info() << "Descriptor set layout created successfully.";
 }
 
-void evan::Renderer::createGraphicsPipelines(VkDevice device,
-											 VkRenderPass renderPass,
-											 VkSampleCountFlagBits msaaSamples)
+void evan::Renderer::createGraphicsPipelines(
+	VkDevice device, VkRenderPass renderPass, VkSampleCountFlagBits msaaSamples,
+	std::map<PipelineVariant, VkPipeline> &pipelines, bool createLayouts)
 {
 	this->getLogger().info() << "Creating graphics pipelines...";
 
@@ -1170,12 +1385,26 @@ void evan::Renderer::createGraphicsPipelines(VkDevice device,
 		pipelineLayoutInfo.pushConstantRangeCount = 1;
 		pipelineLayoutInfo.pPushConstantRanges	  = &pushConstantRange;
 
-		if (vkCreatePipelineLayout(device, &pipelineLayoutInfo, nullptr,
-								   &_pipelineLayouts[id])
-			!= VK_SUCCESS) {
-			this->getLogger().error() << "Failed to create pipeline layout !";
-			return;
+		// Pipeline layouts are render-pass independent: the offscreen pass
+		// reuses the layouts built for the swapchain pass, so the shader
+		// modules and descriptor bindings stay shared.
+		if (createLayouts) {
+			if (vkCreatePipelineLayout(device, &pipelineLayoutInfo, nullptr,
+									   &_pipelineLayouts[id])
+				!= VK_SUCCESS) {
+				this->getLogger().error()
+					<< "Failed to create pipeline layout !";
+				return;
+			}
 		}
+
+		const auto layoutIt = _pipelineLayouts.find(id);
+		if (layoutIt == _pipelineLayouts.end()) {
+			this->getLogger().error() << "No pipeline layout for shader " << id
+									  << "; skipping its offscreen pipelines.";
+			continue;
+		}
+		const VkPipelineLayout pipelineLayout = layoutIt->second;
 
 		// One variant per blend mode: opaque geometry must not pay for the
 		// blender, and blended geometry must not write depth. Each blend mode
@@ -1238,7 +1467,7 @@ void evan::Renderer::createGraphicsPipelines(VkDevice device,
 			pipelineInfo.pMultisampleState	 = &multisampling;
 			pipelineInfo.pColorBlendState	 = &colorBlending;
 			pipelineInfo.pDynamicState		 = &dynamicState;
-			pipelineInfo.layout				 = _pipelineLayouts[id];
+			pipelineInfo.layout				 = pipelineLayout;
 			pipelineInfo.renderPass			 = renderPass;
 			pipelineInfo.subpass			 = 0;
 			pipelineInfo.basePipelineHandle	 = VK_NULL_HANDLE;
@@ -1253,9 +1482,14 @@ void evan::Renderer::createGraphicsPipelines(VkDevice device,
 				rasterizer.cullMode = toVkCullMode(faceCull);
 
 				const PipelineVariant variant { id, blendMode, faceCull };
+				const auto existing = pipelines.find(variant);
+				if (existing != pipelines.end()
+					&& existing->second != VK_NULL_HANDLE) {
+					continue;
+				}
 				if (vkCreateGraphicsPipelines(
 						device, _deviceContext->getPipelineCache().getHandle(),
-						1, &pipelineInfo, nullptr, &_pipelines[variant])
+						1, &pipelineInfo, nullptr, &pipelines[variant])
 					!= VK_SUCCESS) {
 					this->getLogger().error()
 						<< "Failed to create the "
@@ -1383,21 +1617,21 @@ VkRect2D evan::Renderer::clampScissor(const utility::graphic::ScissorRect &rect,
 }
 
 void evan::Renderer::recordCommandBuffer(
-	VkRenderPass renderPass, VkFramebuffer swapChainFramebuffer,
-	VkExtent2D swapChainExtent, std::size_t viewSlot,
+	Frame &frame, VkCommandBuffer commandBuffer, VkRenderPass renderPass,
+	VkFramebuffer framebuffer, VkExtent2D extent, std::size_t viewSlot,
+	std::size_t descriptorSetIndex,
 	std::span<const utility::graphic::ViewF> views,
-	std::span<GPUMesh *const> meshes, std::span<const glm::mat4> transforms)
+	std::span<GPUMesh *const> meshes, std::span<const glm::mat4> transforms,
+	const std::map<PipelineVariant, VkPipeline> &pipelines, bool recordStats,
+	VkImage readAfterPass, bool applyScissor)
 {
 	if (isDrawLogEnabled()) {
 		this->getLogger().debug()
-			<< "Recording command buffer for current frame index: "
-			<< _currentFrameIndex << ", view slot: " << viewSlot;
+			<< "Recording command buffer for descriptor set index: "
+			<< descriptorSetIndex << ", view slot: " << viewSlot;
 	}
 
 	_ressourceManager->sync();
-
-	auto &frame		   = *_frames[_currentFrameIndex];
-	auto commandBuffer = frame.getCommandBuffer(viewSlot);
 
 	VkCommandBufferBeginInfo beginInfo {};
 	beginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -1412,9 +1646,9 @@ void evan::Renderer::recordCommandBuffer(
 	VkRenderPassBeginInfo renderPassInfo {};
 	renderPassInfo.sType			 = VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO;
 	renderPassInfo.renderPass		 = renderPass;
-	renderPassInfo.framebuffer		 = swapChainFramebuffer;
+	renderPassInfo.framebuffer		 = framebuffer;
 	renderPassInfo.renderArea.offset = { 0, 0 };
-	renderPassInfo.renderArea.extent = swapChainExtent;
+	renderPassInfo.renderArea.extent = extent;
 
 	std::array<VkClearValue, 2> clearValues {};
 	if (_transparentBackground) {
@@ -1432,7 +1666,7 @@ void evan::Renderer::recordCommandBuffer(
 	// timestamp just before the render pass starts executing. The reset is
 	// recorded, so it is queue-ordered after the previous frame that used
 	// this slot (whose completion the in-flight fence already guarantees).
-	if (frame.hasTimestampQueries()) {
+	if (recordStats && frame.hasTimestampQueries()) {
 		const uint32_t beginQuery = static_cast<uint32_t>(2 * viewSlot);
 		vkCmdResetQueryPool(commandBuffer, frame.getTimestampQueryPool(),
 							beginQuery, 2);
@@ -1452,31 +1686,31 @@ void evan::Renderer::recordCommandBuffer(
 	VkViewport viewport {};
 	viewport.x		  = 0.0f;
 	viewport.y		  = 0.0f;
-	viewport.width	  = (float)swapChainExtent.width;
-	viewport.height	  = (float)swapChainExtent.height;
+	viewport.width	  = (float)extent.width;
+	viewport.height	  = (float)extent.height;
 	viewport.minDepth = 0.0f;
 	viewport.maxDepth = 1.0f;
 	vkCmdSetViewport(commandBuffer, 0, 1, &viewport);
 
 	if (isDrawLogEnabled()) {
 		this->getLogger().debug()
-			<< "Viewport set to cover entire swapchain extent: "
-			<< swapChainExtent.width << "x" << swapChainExtent.height;
+			<< "Viewport set to cover entire swapchain extent: " << extent.width
+			<< "x" << extent.height;
 	}
 
 	VkRect2D scissor {};
-	if (_scissor.has_value()) {
-		scissor = clampScissor(_scissor.value(), swapChainExtent);
+	if (applyScissor && _scissor.has_value()) {
+		scissor = clampScissor(_scissor.value(), extent);
 	} else {
 		scissor.offset = { 0, 0 };
-		scissor.extent = swapChainExtent;
+		scissor.extent = extent;
 	}
 	vkCmdSetScissor(commandBuffer, 0, 1, &scissor);
 
 	if (isDrawLogEnabled()) {
 		this->getLogger().debug()
-			<< "Scissor set to cover entire swapchain extent: "
-			<< swapChainExtent.width << "x" << swapChainExtent.height;
+			<< "Scissor set to cover entire swapchain extent: " << extent.width
+			<< "x" << extent.height;
 	}
 
 	DrawStats stats {};
@@ -1526,10 +1760,13 @@ void evan::Renderer::recordCommandBuffer(
 			_drawScratch->variantMaterials;
 		const uint64_t materialGeneration =
 			_ressourceManager->getMaterialGeneration();
-		if (materialGeneration != _drawScratch->materialGeneration) {
+		const void *pipelineSet = &pipelines;
+		if (materialGeneration != _drawScratch->materialGeneration
+			|| pipelineSet != _drawScratch->materialPipelineSet) {
 			materials.clear();
 			variantMaterials.clear();
-			_drawScratch->materialGeneration = materialGeneration;
+			_drawScratch->materialGeneration  = materialGeneration;
+			_drawScratch->materialPipelineSet = pipelineSet;
 		}
 
 		// Resolves what recording one material needs: its pipeline, pipeline
@@ -1538,8 +1775,9 @@ void evan::Renderer::recordCommandBuffer(
 		// per ID and reused by every mesh of the material, in every view,
 		// until the material state changes. A material that cannot be drawn
 		// is cached as such, instead of repeating the failed lookups per mesh.
-		const auto resolveMaterial = [this](uint32_t materialID,
-											MaterialDrawState &state) {
+		const auto resolveMaterial = [this,
+									  &pipelines](uint32_t materialID,
+												  MaterialDrawState &state) {
 			state.resolved = true;
 			state.drawable = false;
 
@@ -1569,8 +1807,10 @@ void evan::Renderer::recordCommandBuffer(
 			const CullMode cullMode = cullOverride != _materialCullModes.end()
 				? cullOverride->second
 				: _cullMode;
-			state.pipeline =
-				this->pipelineFor(state.pipelineKey, state.blendMode, cullMode);
+			const auto pipelineIt	= pipelines.find(PipelineVariant {
+				  state.pipelineKey, state.blendMode, cullMode });
+			state.pipeline = pipelineIt != pipelines.end() ? pipelineIt->second
+														   : VK_NULL_HANDLE;
 			if (state.pipeline == VK_NULL_HANDLE) {
 				if (isDrawLogEnabled()) {
 					this->getLogger().debug()
@@ -1701,12 +1941,12 @@ void evan::Renderer::recordCommandBuffer(
 				continue;
 			}
 
-			if (_currentFrameIndex >= materialState.descriptorSetCount) {
+			if (descriptorSetIndex >= materialState.descriptorSetCount) {
 				++stats.skippedMeshes;
 				if (isDrawLogEnabled()) {
 					this->getLogger().debug()
 						<< "No descriptor set for material ID " << materialID
-						<< " at frame index " << _currentFrameIndex
+						<< " at frame index " << descriptorSetIndex
 						<< ". Skipping mesh.";
 				}
 				continue;
@@ -1732,7 +1972,7 @@ void evan::Renderer::recordCommandBuffer(
 				{ materialState.pipelineKey, materialID,
 				  materialState.blendMode, materialState.pipeline,
 				  materialState.pipelineLayout,
-				  materialState.descriptorSets[_currentFrameIndex],
+				  materialState.descriptorSets[descriptorSetIndex],
 				  vertexBuffer, indexBuffer, mesh->getIndexCount(), depth,
 				  transform, materialState.instanceInputs });
 		}
@@ -2034,7 +2274,7 @@ void evan::Renderer::recordCommandBuffer(
 
 	// Fold the per-view draw counters into the statistics window; the
 	// EVAN_DEBUG_DRAW_LOG block below keeps reading the local values.
-	if (_stats.enabled) {
+	if (recordStats && _stats.enabled) {
 		_stats.totalMeshes += stats.totalMeshes;
 		_stats.visibleMeshes += stats.visibleMeshes;
 		_stats.culledMeshes += stats.culledMeshes;
@@ -2061,10 +2301,35 @@ void evan::Renderer::recordCommandBuffer(
 
 	vkCmdEndRenderPass(commandBuffer);
 
-	if (frame.hasTimestampQueries()) {
+	if (recordStats && frame.hasTimestampQueries()) {
 		vkCmdWriteTimestamp(commandBuffer, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
 							frame.getTimestampQueryPool(),
 							static_cast<uint32_t>(2 * viewSlot + 1));
+	}
+
+	// The offscreen pass leaves the color image in its sampleable layout; the
+	// barrier makes the writes available to the fragment shaders that sample
+	// it in a later submission.
+	if (readAfterPass != VK_NULL_HANDLE) {
+		VkImageMemoryBarrier readBarrier {};
+		readBarrier.sType	  = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER;
+		readBarrier.oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+		readBarrier.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+		readBarrier.srcQueueFamilyIndex				= VK_QUEUE_FAMILY_IGNORED;
+		readBarrier.dstQueueFamilyIndex				= VK_QUEUE_FAMILY_IGNORED;
+		readBarrier.image							= readAfterPass;
+		readBarrier.subresourceRange.aspectMask		= VK_IMAGE_ASPECT_COLOR_BIT;
+		readBarrier.subresourceRange.baseMipLevel	= 0;
+		readBarrier.subresourceRange.levelCount		= 1;
+		readBarrier.subresourceRange.baseArrayLayer = 0;
+		readBarrier.subresourceRange.layerCount		= 1;
+		readBarrier.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+		readBarrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+
+		vkCmdPipelineBarrier(commandBuffer,
+							 VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+							 VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0,
+							 nullptr, 0, nullptr, 1, &readBarrier);
 	}
 
 	if (vkEndCommandBuffer(commandBuffer) != VK_SUCCESS) {

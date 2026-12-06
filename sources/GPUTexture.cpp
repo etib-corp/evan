@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 evan::GPUTexture::GPUTexture(std::shared_ptr<DeviceContext> deviceContext,
 							 const utility::graphic::Texture &texture,
@@ -55,6 +56,18 @@ evan::GPUTexture::GPUTexture(std::shared_ptr<DeviceContext> deviceContext,
 	}
 }
 
+evan::GPUTexture::GPUTexture(std::shared_ptr<DeviceContext> deviceContext,
+							 TextureType type, VkImageView view,
+							 VkSampler sampler)
+	: view(view)
+	, sampler(sampler)
+	, type(type)
+	, _deviceContext(std::move(deviceContext))
+	, _ownsResources(false)
+{
+	this->getLogger().info() << "Wrapping an external image as a GPUTexture...";
+}
+
 evan::GPUTexture::~GPUTexture()
 {
 	this->getLogger().info() << "Destroying GPUTexture...";
@@ -77,6 +90,12 @@ void evan::GPUTexture::destroy(VkDevice device)
 
 void evan::GPUTexture::cleanup()
 {
+	// A wrapper around an externally owned image neither owns nor releases the
+	// image, the view or the sampler.
+	if (!_ownsResources) {
+		return;
+	}
+
 	if (!_deviceContext || !_deviceContext->getDeviceBackend()) {
 		return;
 	}

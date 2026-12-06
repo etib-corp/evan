@@ -159,3 +159,13 @@ const std::string &evan::RenderObject::getPipelineLayer() const
 {
 	return _pipelineLayer;
 }
+
+void evan::RenderObject::setOffscreenVisible(bool visible) noexcept
+{
+	_offscreenVisible = visible;
+}
+
+bool evan::RenderObject::isOffscreenVisible() const noexcept
+{
+	return _offscreenVisible;
+}

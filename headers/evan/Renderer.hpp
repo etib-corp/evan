@@ -54,6 +54,8 @@ namespace evan
 	 */
 	struct DrawListScratch;
 
+	class RenderTarget;
+
 	/**
 	 * @brief The Renderer class is responsible for managing the graphics
 	 * pipeline, descriptor sets, and rendering frames. It interacts with the
@@ -211,6 +213,19 @@ namespace evan
 		std::shared_ptr<RenderObject> getObject(size_t objectID) const;
 
 		/**
+		 * @brief Sets whether an object is drawn by offscreen passes.
+		 *
+		 * An object that samples a render target must opt out: drawing it
+		 * into the same target would sample the image while the pass writes
+		 * it, which is a feedback loop.
+		 *
+		 * @param objectID The object to update.
+		 * @param visible True to draw the object in offscreen passes.
+		 * @return True when the object was found.
+		 */
+		bool setObjectOffscreenVisible(size_t objectID, bool visible);
+
+		/**
 		 * @brief Draws a frame by recording command buffers and submitting them
 		 * to the graphics queue.
 		 *
@@ -242,6 +257,52 @@ namespace evan
 		 */
 		Error drawFrame(const DeviceContext &deviceContext,
 						ASwapchainContext &swapchainContext);
+
+		/**
+		 * @brief Creates an offscreen color target that can be sampled.
+		 *
+		 * The first call builds the canonical offscreen render pass and the
+		 * pipelines bound to it. Those pipelines are structurally compatible
+		 * with every target created here, because all targets share the same
+		 * attachment formats and single-sample setup, which is what lets the
+		 * regular scene shaders also draw into a target.
+		 *
+		 * @param width Requested color image width, in pixels.
+		 * @param height Requested color image height, in pixels.
+		 * @return The render target, or nullptr when the renderer is not ready
+		 * or its resources could not be created.
+		 *
+		 * @note Offscreen rendering works on every backend. It does not use
+		 * the swapchain render pass, so it is independent from MSAA and
+		 * multiview settings, and from the OpenXR stereo view mask.
+		 */
+		std::shared_ptr<RenderTarget> createRenderTarget(uint32_t width,
+														 uint32_t height);
+
+		/**
+		 * @brief Renders every registered object from an arbitrary view into
+		 * an offscreen render target.
+		 *
+		 * The draw uses the same registered objects, culling and sorting as
+		 * drawFrame(), but records into @p target instead of a swapchain image
+		 * and uses the pipelines bound to the offscreen render pass. The call
+		 * is synchronous: it waits for the frames in flight that share its
+		 * per-frame buffers, submits the offscreen work and waits for its
+		 * completion. That makes it safe to sample the target in a later
+		 * frame, and keeps the API usable at the lower cadence (10-15 Hz) of a
+		 * second camera without stalling the main frame loop.
+		 *
+		 * @param deviceContext The device context used to submit the work.
+		 * @param target The offscreen target to render into.
+		 * @param view The view (pose, projection and viewport) to render from.
+		 * @return Error::Ok on success, or a mapped error otherwise.
+		 *
+		 * @note Must be called from the same thread as drawFrame(), and not
+		 * from inside a drawFrame() recording.
+		 */
+		Error drawOffscreen(const DeviceContext &deviceContext,
+							RenderTarget &target,
+							const utility::graphic::ViewF &view);
 
 		/**
 		 * @brief Set the scissor (clip) rectangle applied when recording.
@@ -807,39 +868,89 @@ namespace evan
 			std::size_t viewSlot);
 
 		/**
+		 * @brief Fills the frame scratch with the registered scene.
+		 *
+		 * Flattens every drawable object into the scratch mesh, transform and
+		 * world-bounds lists. Shared by the swapchain and offscreen paths so
+		 * both draw the same content, except for objects that opted out of
+		 * offscreen passes.
+		 *
+		 * @param offscreenWhen true, skips objects whose offscreen visibility
+		 * is disabled.
+		 */
+		void buildMeshList(bool offscreen = false);
+
+		/**
 		 * @brief Records the command buffer for rendering a frame.
 		 *
-		 * This method is responsible for recording the command buffer with the
-		 * necessary commands to render a frame based on the provided render
-		 * pass, framebuffer, swap chain extent, and mesh list. It takes
-		 * references to the render pass, framebuffer, swap chain extent, and
-		 * mesh list as parameters to access the relevant resources and data
-		 * needed for recording the command buffer. Implement this method to
-		 * ensure that the command buffer contains the correct commands for
-		 * rendering the scene in each frame.
+		 * This method records the commands that draw the flattened scene into
+		 * the given framebuffer. It is shared by the swapchain path (which
+		 * records the frame's own command buffers) and the offscreen path
+		 * (which records the target's command buffer).
 		 *
+		 * @param frame The frame owning the uniform, instance and indirect
+		 * buffers referenced by the recording.
+		 * @param commandBuffer The command buffer to record. It must be reset
+		 * by the caller.
+		 * @param renderPass The render pass the framebuffer belongs to.
+		 * @param framebuffer The framebuffer to render into.
+		 * @param extent The extent of the render area.
+		 * @param viewSlot The per-view buffer slot to use.
+		 * @param descriptorSetIndex The per-frame material descriptor set slot.
 		 * @param views The views covered by this pass: one in the fallback
 		 * path, every eye in multiview mode. Culling keeps a mesh visible when
 		 * any of them can see it.
-		 * @param meshes The frame's flattened mesh list (frame scratch), one
-		 * entry per mesh of every registered object in registry order.
+		 * @param meshes The frame's flattened mesh list, one entry per mesh of
+		 * every registered object in registry order.
 		 * @param transforms The world transform of each flattened mesh,
-		 * parallel to @p meshes. It belongs to the object that registered the
-		 * mesh, because one mesh may be shared between several objects.
+		 * parallel to @p meshes.
+		 * @param pipelines The pipeline set to draw with: the swapchain
+		 * pipelines or the offscreen ones.
+		 * @param recordStats Whether to write timestamp queries and fold the
+		 * draw counters into the statistics window.
+		 * @param readAfterPass When not VK_NULL_HANDLE, an image barrier is
+		 * recorded at the end of the command buffer so the image can be sampled
+		 * afterwards.
+		 * @param applyScissor Whether the renderer-wide scissor applies. It is
+		 * meant for the main viewport, so offscreen passes ignore it.
 		 *
 		 * @note The world-space extents used for culling are read from
-		 * `DrawListScratch::worldBounds`, parallel to @p meshes: `drawFrame`
+		 * `DrawListScratch::worldBounds`, parallel to @p meshes: the caller
 		 * transforms them once per object per frame because they do not depend
-		 * on the view, so it must keep that array in sync with the mesh list it
-		 * passes here.
+		 * on the view.
 		 */
-		void recordCommandBuffer(VkRenderPass renderPass,
-								 VkFramebuffer swapChainFramebuffer,
-								 VkExtent2D swapChainExtent,
-								 std::size_t viewSlot,
-								 std::span<const utility::graphic::ViewF> views,
-								 std::span<GPUMesh *const> meshes,
-								 std::span<const glm::mat4> transforms);
+		void recordCommandBuffer(
+			Frame &frame, VkCommandBuffer commandBuffer,
+			VkRenderPass renderPass, VkFramebuffer framebuffer,
+			VkExtent2D extent, std::size_t viewSlot,
+			std::size_t descriptorSetIndex,
+			std::span<const utility::graphic::ViewF> views,
+			std::span<GPUMesh *const> meshes,
+			std::span<const glm::mat4> transforms,
+			const std::map<PipelineVariant, VkPipeline> &pipelines,
+			bool recordStats, VkImage readAfterPass = VK_NULL_HANDLE,
+			bool applyScissor = true);
+
+		/**
+		 * @brief Builds the shared offscreen render pass.
+		 *
+		 * The render pass is single-sampled and has the same color/depth
+		 * attachment structure for every target, which is what keeps the
+		 * offscreen pipelines compatible across targets.
+		 *
+		 * @return True on success.
+		 */
+		bool createOffscreenRenderPass();
+
+		/**
+		 * @brief Creates the offscreen pipelines for every registered shader.
+		 *
+		 * Missing variants are created incrementally, so callers may add
+		 * shaders before the first offscreen target is requested.
+		 *
+		 * @return True on success.
+		 */
+		bool createOffscreenPipelines();
 
 		/**
 		 * @brief Emits the aggregated statistics record when a window is due.
@@ -863,19 +974,6 @@ namespace evan
 		 * @param frame The frame whose query pool is read.
 		 */
 		void readGpuTimestamps(const Frame &frame);
-
-		/**
-		 * @brief Finds the graphics pipeline of a (shader, blend mode, culling
-		 * mode) triple.
-		 *
-		 * @param shaderID The shader identifying the pipeline family.
-		 * @param blendMode The blend mode variant to select.
-		 * @param cullMode The static face-culling variant to select.
-		 * @return The matching pipeline, or VK_NULL_HANDLE when no pipeline was
-		 * created for that triple.
-		 */
-		VkPipeline pipelineFor(uint32_t shaderID, BlendMode blendMode,
-							   CullMode cullMode) const;
 
 		/**
 		 * @brief Drops the per-material draw-state cache.
@@ -913,8 +1011,11 @@ namespace evan
 		 * configured graphics pipeline for rendering scenes with the specified
 		 * render pass and MSAA settings.
 		 */
-		void createGraphicsPipelines(VkDevice device, VkRenderPass renderPass,
-									 VkSampleCountFlagBits msaaSamples);
+		void createGraphicsPipelines(
+			VkDevice device, VkRenderPass renderPass,
+			VkSampleCountFlagBits msaaSamples,
+			std::map<PipelineVariant, VkPipeline> &pipelines,
+			bool createLayouts = true);
 
 		/**
 		 * @brief Creates the Vulkan descriptor pool for allocating descriptor
@@ -1011,5 +1112,33 @@ namespace evan
 		 * @brief Ordering strategy applied to the opaque draws of a frame.
 		 */
 		OpaqueSortMode _opaqueSortMode = OpaqueSortMode::FrontToBack;
+
+		/**
+		 * @brief The render pass offscreen pipelines are created against.
+		 *
+		 * It is structurally identical to every RenderTarget render pass (same
+		 * single-sampled color/depth attachments and subpass), so one
+		 * pipeline set serves every target.
+		 */
+		VkRenderPass _offscreenRenderPass = VK_NULL_HANDLE;
+
+		/**
+		 * @brief The depth format shared by the offscreen render pass and
+		 * every target.
+		 */
+		VkFormat _offscreenDepthFormat = VK_FORMAT_UNDEFINED;
+
+		/**
+		 * @brief The graphics pipelines bound to the offscreen render pass.
+		 *
+		 * Keyed exactly like _pipelines; created lazily by
+		 * createOffscreenPipelines().
+		 */
+		std::map<PipelineVariant, VkPipeline> _offscreenPipelines;
+
+		/**
+		 * @brief Whether the offscreen render pass and pipelines exist.
+		 */
+		bool _offscreenPipelinesReady = false;
 	};
 }	 // namespace evan
