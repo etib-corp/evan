@@ -38,8 +38,8 @@ creation path. The single biggest missing infrastructure piece is therefore an
 ## 2. Current-state summary (what the code looks like today)
 
 - Backend selection: exactly one platform (`BUILD_FOR_ANDROID/LINUX/WINDOWS/
-  MACOS`) and exactly one backend (`BUILD_FOR_OPENXR`/`BUILD_FOR_GLFW`), enforced
-  in the root `CMakeLists.txt`.
+  MACOS`) and exactly one backend (`BUILD_FOR_OPENXR`/`BUILD_FOR_GLFW`/
+  `BUILD_FOR_ANDROID_SURFACE`), enforced in the root `CMakeLists.txt`.
 - `IPlatform` is the abstraction surface used by `Engine`. Desktop GLFW
   platforms derive from `IDesktopPlatform`; XR platforms derive from
   `IXrPlatform` (`AndroidXrPlatform`, `LinuxXrPlatform`).

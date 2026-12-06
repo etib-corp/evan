@@ -48,14 +48,14 @@ ctest --test-dir build -R FrameSlots --output-on-failure
 
 | Job                                       | Configurations                                                                 | What runs                     |
 | ----------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------- |
-| `build` (`.github/workflows/build.yml`)   | GLFW Linux/macOS/Windows, OpenXR Linux, OpenXR Android (build only)            | `ctest` on every non-Android  |
+| `build` (`.github/workflows/build.yml`)   | GLFW Linux/macOS/Windows, OpenXR Linux, OpenXR Android, Android Surface (Android builds compile only) | `ctest` on every non-Android  |
 | `sanitizers` (`sanitizers.yml`)           | GLFW Linux, GCC with AddressSanitizer + UndefinedBehaviorSanitizer             | `ctest`                       |
 | `coverage` (`sanitizers.yml`)             | GLFW Linux, OpenXR Linux, GLFW macOS, GLFW Windows                             | `ctest` under a collector     |
 
 The matrix is driven by what the codebase actually supports:
 
-- **Android has no tests.** `build.yml` passes `BUILD_TESTING=OFF` for the
-  Android job, and CI has no device or emulator to run an APK on. Android
+- **Android has no tests.** `build.yml` passes `BUILD_TESTING=OFF` for both
+  Android jobs, and CI has no device or emulator to run an APK on. Android
   sources are therefore compile-checked only.
 - **OpenXR is tested on Linux only.** The OpenXR backend has platform sources
   for Linux and Android only (`sources/openxr/platform/`); macOS and Windows

@@ -5,9 +5,12 @@ assumes you have already [built the library](../README.md#building).
 
 ## 1. Select a backend and platform
 
-Evan requires exactly one backend (`BUILD_FOR_OPENXR` or `BUILD_FOR_GLFW`) and
-one platform (`BUILD_FOR_ANDROID`, `BUILD_FOR_LINUX`, `BUILD_FOR_WINDOWS`, or
-`BUILD_FOR_MACOS`).
+Evan requires exactly one backend (`BUILD_FOR_OPENXR`, `BUILD_FOR_GLFW` or
+`BUILD_FOR_ANDROID_SURFACE`) and one platform (`BUILD_FOR_ANDROID`,
+`BUILD_FOR_LINUX`, `BUILD_FOR_WINDOWS`, or `BUILD_FOR_MACOS`). On Android, use
+`BUILD_FOR_OPENXR` for an XR session or `BUILD_FOR_ANDROID_SURFACE` to present
+to an `ANativeWindow`; `BUILD_FOR_ANDROID_SURFACE` requires
+`BUILD_FOR_ANDROID`.
 
 ```sh
 cmake -S . -B build -DBUILD_FOR_GLFW=ON -DBUILD_FOR_LINUX=ON
