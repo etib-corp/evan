@@ -14,6 +14,7 @@
 
 #include "evan/DeviceContext.hpp"
 #include "evan/RenderSettings.hpp"
+#include "evan/RenderTarget.hpp"
 #include "evan/Renderer.hpp"
 #include "evan/ASwapchainContext.hpp"
 #include "evan/IPlatform.hpp"
@@ -44,6 +45,7 @@
 
 #include <string>
 #include <memory>
+#include <vector>
 
 namespace evan
 {
@@ -144,6 +146,19 @@ namespace evan
 		 * @return True when the object was found and updated.
 		 */
 		bool setObjectTransform(size_t objectID, const glm::mat4 &transform);
+
+		/**
+		 * @brief Sets whether an object is drawn by offscreen passes.
+		 *
+		 * The object that displays a render target must be excluded from the
+		 * offscreen pass that fills it: drawing it would sample the image while
+		 * the pass writes it. Objects are visible offscreen by default.
+		 *
+		 * @param objectID The object returned by addMesh/addObject.
+		 * @param visible True to draw the object in offscreen passes.
+		 * @return True when the object was found.
+		 */
+		bool setObjectOffscreenVisible(size_t objectID, bool visible);
 
 		/**
 		 * @brief Enables or disables merging of identical meshes.
@@ -343,6 +358,87 @@ namespace evan
 		 * further improvements and optimizations in the future.
 		 */
 		Error render();	   // For rendering the render objects.
+
+		/**
+		 * @brief Creates an offscreen color target that can be sampled.
+		 *
+		 * The target is independent from the swapchain and from the backend, so
+		 * the same target type works on GLFW and OpenXR. Its extent is fixed;
+		 * create a new target to change the resolution.
+		 *
+		 * The engine keeps every target it creates alive until its own
+		 * destruction, after the materials that reference them have been
+		 * released. Dropping the returned handle early is therefore safe.
+		 *
+		 * @param width Requested width, in pixels.
+		 * @param height Requested height, in pixels.
+		 * @return The target, or nullptr when the engine is not initialized or
+		 * its resources could not be created.
+		 */
+		std::shared_ptr<RenderTarget> createRenderTarget(uint32_t width,
+														 uint32_t height);
+
+		/**
+		 * @brief Renders the registered scene from a second view into a target.
+		 *
+		 * This is the second-camera entry point: the scene registered with
+		 * addMesh() / createObject() is drawn from @p view into @p target
+		 * instead of the swapchain. The call is synchronous and independent
+		 * from render(), so an application can drive it at its own cadence
+		 * (for example 10-15 Hz) while the main view keeps rendering.
+		 *
+		 * @param target The offscreen target to render into.
+		 * @param view The view (pose, projection and viewport) to render from.
+		 * @return Error::Ok on success, or a mapped error otherwise.
+		 *
+		 * @note Sampling the target in a material requires the material to be
+		 * created with createMaterialForRenderTarget(); the target is left in
+		 * the sampleable layout after every call.
+		 */
+		Error renderOffscreen(const std::shared_ptr<RenderTarget> &target,
+							  const utility::graphic::ViewF &view);
+
+		/**
+		 * @brief Creates a material that samples a render target.
+		 *
+		 * The material uses @p shaderName and binds the target color image as
+		 * its texture. The returned id can be passed to
+		 * addMeshWithMaterial() to draw a mesh displaying the target.
+		 *
+		 * @param shaderName Name of the shader that consumes the texture.
+		 * @param target The target whose color image is sampled.
+		 * @param textureType The binding the image is exposed as (albedo by
+		 * default).
+		 * @param alphaMode The alpha semantics used to pick the pipeline.
+		 * @return The material id, or 0 on failure.
+		 *
+		 * @note The material references the target resources. Destroy the
+		 * material (or the engine) before the target.
+		 */
+		uint32_t createMaterialForRenderTarget(
+			const std::string &shaderName,
+			const std::shared_ptr<RenderTarget> &target,
+			GPUTexture::TextureType textureType =
+				GPUTexture::TextureType::Albedo,
+			utility::graphic::AlphaMode alphaMode =
+				utility::graphic::AlphaMode::Opaque);
+
+		/**
+		 * @brief Adds a mesh drawn with an explicit material id.
+		 *
+		 * Unlike addMesh(), which resolves a material by provider name, this
+		 * overload takes a material id already registered on the renderer, such
+		 * as the one returned by createMaterialForRenderTarget(). It is the
+		 * way to draw a quad displaying an offscreen target.
+		 *
+		 * @param mesh The mesh to draw.
+		 * @param materialID The material id to bind to the mesh.
+		 * @param shader Optional pipeline label, used for diagnostics only.
+		 * @return The object id, or 0 on failure.
+		 */
+		size_t addMeshWithMaterial(const utility::graphic::Mesh &mesh,
+								   uint32_t materialID,
+								   const std::string &shader = {});
 
 		/**
 		 * @brief Get the delta time from the last frame in seconds.
@@ -604,6 +700,15 @@ namespace evan
 		 * performance in the rendering process.
 		 */
 		std::shared_ptr<RessourceManager> _ressourceManager;
+
+		/**
+		 * @brief Offscreen targets created by this engine.
+		 *
+		 * The engine keeps them alive so their samplers and images are
+		 * released after the materials that reference them, even when the
+		 * application drops its handle first.
+		 */
+		std::vector<std::shared_ptr<RenderTarget>> _renderTargets;
 
 		private:
 		/**

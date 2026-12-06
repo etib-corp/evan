@@ -165,6 +165,10 @@ evan::Engine::~Engine()
 	// descriptor pool and uniform buffers they reference. The renderer owns the
 	// registered render objects and destroys their GPU meshes in its destroy().
 	_ressourceManager->cleanup();
+	// Materials are gone now, so no descriptor set references a target's
+	// sampler or image anymore. Release the offscreen targets the engine kept
+	// alive for that reason.
+	_renderTargets.clear();
 	_renderer->destroy(device);
 	_renderer.reset();
 	_ressourceManager.reset();
@@ -293,6 +297,14 @@ bool evan::Engine::removeObject(
 	this->getLogger().info() << "Removing renderable object with ID "
 							 << objectID << " from engine...";
 	return _renderer->removeObject(objectID);
+}
+
+bool evan::Engine::setObjectOffscreenVisible(size_t objectID, bool visible)
+{
+	if (!_renderer) {
+		return false;
+	}
+	return _renderer->setObjectOffscreenVisible(objectID, visible);
 }
 
 bool evan::Engine::setObjectTransform(size_t objectID,
@@ -480,6 +492,80 @@ evan::Error evan::Engine::render()
 	}
 
 	return _renderer->drawFrame(*_deviceContext, *_swapchainContext);
+}
+
+std::shared_ptr<evan::RenderTarget>
+	evan::Engine::createRenderTarget(uint32_t width, uint32_t height)
+{
+	if (!_renderer) {
+		this->getLogger().warning()
+			<< "Cannot create a render target before the renderer exists.";
+		return nullptr;
+	}
+
+	auto target = _renderer->createRenderTarget(width, height);
+	if (target) {
+		_renderTargets.push_back(target);
+	}
+	return target;
+}
+
+evan::Error
+	evan::Engine::renderOffscreen(const std::shared_ptr<RenderTarget> &target,
+								  const utility::graphic::ViewF &view)
+{
+	if (!_renderer || !_deviceContext) {
+		return Error::RuntimeError;
+	}
+	if (!target) {
+		this->getLogger().warning()
+			<< "Cannot render offscreen into a null target.";
+		return Error::RuntimeError;
+	}
+	return _renderer->drawOffscreen(*_deviceContext, *target, view);
+}
+
+uint32_t evan::Engine::createMaterialForRenderTarget(
+	const std::string &shaderName, const std::shared_ptr<RenderTarget> &target,
+	GPUTexture::TextureType textureType, utility::graphic::AlphaMode alphaMode)
+{
+	if (!_ressourceManager || !_deviceContext) {
+		return 0;
+	}
+	if (!target || !target->isValid()) {
+		this->getLogger().warning()
+			<< "Cannot create a material for an invalid render target.";
+		return 0;
+	}
+
+	auto texture = std::make_shared<GPUTexture>(_deviceContext, textureType,
+												target->getColorView(),
+												target->getSampler());
+	return _ressourceManager->createMaterialFromTexture(shaderName, texture,
+														alphaMode);
+}
+
+size_t evan::Engine::addMeshWithMaterial(const utility::graphic::Mesh &mesh,
+										 uint32_t materialID,
+										 const std::string &shader)
+{
+	if (!_renderer || !_ressourceManager || materialID == 0) {
+		return 0;
+	}
+	if (!_ressourceManager->getMaterial(materialID)) {
+		this->getLogger().warning()
+			<< "Cannot add a mesh with unknown material id " << materialID
+			<< ".";
+		return 0;
+	}
+
+	std::map<uint32_t, utility::graphic::Mesh> rawObjects;
+	rawObjects.emplace(materialID, mesh);
+	std::shared_ptr<RenderObject> renderObject =
+		std::make_shared<RenderObject>(_deviceContext, rawObjects, shader);
+	auto objectID = _renderer->addObject(renderObject);
+	_ressourceManager->sync();
+	return objectID;
 }
 
 evan::Error evan::Engine::getLastError() const

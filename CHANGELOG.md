@@ -77,6 +77,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Offscreen render targets (issue #214): `RenderTarget` owns a single-sampled
+  color image (`COLOR_ATTACHMENT | SAMPLED`), a depth image, its render pass,
+  framebuffer and sampler, and exposes a non-owning `GPUTexture`.
+  `Renderer::createRenderTarget()` lazily builds a second pipeline set bound to
+  a compatible offscreen render pass, and `Renderer::drawOffscreen()` /
+  `Engine::renderOffscreen()` draw the registered scene from an arbitrary
+  `ViewF` into the target at the caller's cadence (for example a 10-15 Hz
+  second camera) and leave it ready to sample. Works on GLFW and OpenXR
+  because the offscreen pass is independent from the swapchain's MSAA and
+  multiview view mask. `Engine::createMaterialForRenderTarget()` and
+  `Engine::addMeshWithMaterial()` bind the target to a mesh, and
+  `Engine::setObjectOffscreenVisible()` keeps the displaying object out of the
+  offscreen pass so it cannot sample the image being written. See
+  `docs/DESIGN_OFFSCREEN.md`.
 - Optional `evan::DebugRenderer` (`BUILD_DEBUG_RENDERER`, default `ON`,
   runtime `setEnabled()`): draws debug rays, lines and boxes as unit
   local-space meshes placed by the per-object instance transform, so moving a

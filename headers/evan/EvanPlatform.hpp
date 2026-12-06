@@ -405,6 +405,36 @@ const int MAX_INDIRECT_COMMANDS_PER_VIEW = 4096;
 	#include <openxr/openxr_platform.h>
 #endif
 
+/**
+ * @brief Clamps a requested render-target extent to a device limit.
+ *
+ * A render target must have a non-zero extent and cannot exceed the maximum
+ * framebuffer dimensions reported by the physical device. Both dimensions are
+ * therefore clamped independently: a zero request becomes one pixel, and a
+ * request above @p maximum is reduced to it.
+ *
+ * @param requested The extent requested by the application.
+ * @param maximum The largest extent the device can create.
+ * @return The clamped extent, never smaller than one pixel per dimension.
+ */
+constexpr VkExtent2D clampRenderTargetExtent(VkExtent2D requested,
+											 VkExtent2D maximum) noexcept
+{
+	const uint32_t maxWidth	 = maximum.width == 0 ? 1u : maximum.width;
+	const uint32_t maxHeight = maximum.height == 0 ? 1u : maximum.height;
+
+	uint32_t width	= requested.width == 0 ? 1u : requested.width;
+	uint32_t height = requested.height == 0 ? 1u : requested.height;
+
+	if (width > maxWidth) {
+		width = maxWidth;
+	}
+	if (height > maxHeight) {
+		height = maxHeight;
+	}
+	return { width, height };
+}
+
 /*
  ** @brief Callback type for the debug messenger.
  **

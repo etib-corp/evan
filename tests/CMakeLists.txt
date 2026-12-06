@@ -24,6 +24,7 @@ set(TEST_SOURCES
     sources/test_pipeline_cache.cpp
     sources/test_shader_instancing.cpp
     sources/test_render_settings.cpp
+    sources/test_render_target.cpp
     sources/test_present_mode.cpp
     sources/test_viewset.cpp
     sources/test_render_object.cpp

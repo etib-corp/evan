@@ -81,6 +81,26 @@ namespace evan
 					const utility::graphic::Material &material,
 					uint32_t shaderID);
 
+		/**
+		 * @brief Constructs a material from already-uploaded textures.
+		 *
+		 * This is the path used for render targets: the caller owns the
+		 * textures (or wraps a target's image) and only needs the descriptor
+		 * sets that bind them with @p shaderID.
+		 *
+		 * @param deviceContext The device owning the descriptor sets.
+		 * @param renderer The renderer providing the descriptor layout, pool
+		 * and uniform buffers.
+		 * @param shaderID The shader the material draws with.
+		 * @param textures The textures bound to the material bindings.
+		 * @param alphaMode The alpha semantics used for pipeline selection.
+		 */
+		GPUMaterial(std::shared_ptr<DeviceContext> deviceContext,
+					const Renderer &renderer, uint32_t shaderID,
+					std::vector<std::shared_ptr<GPUTexture>> textures,
+					utility::graphic::AlphaMode alphaMode =
+						utility::graphic::AlphaMode::Opaque);
+
 		~GPUMaterial();
 
 		/**

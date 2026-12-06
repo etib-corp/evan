@@ -132,6 +132,26 @@ namespace evan
 									   const std::string &shaderName);
 
 		/**
+		 * @brief Creates a material from an already-uploaded texture.
+		 *
+		 * Used to bind a render target color image as a material texture: the
+		 * caller passes a GPUTexture that wraps (without owning) the target
+		 * image, and the material is registered under a new id above the
+		 * provider material range.
+		 *
+		 * @param shaderName Shader resolvable by the provider.
+		 * @param texture The texture bound as the material's albedo slot.
+		 * @param alphaMode The alpha semantics used to pick the pipeline.
+		 * @return The material id, or 0 when the shader is unknown or the
+		 * renderer has not been initialized.
+		 */
+		uint32_t
+			createMaterialFromTexture(const std::string &shaderName,
+									  std::shared_ptr<GPUTexture> texture,
+									  utility::graphic::AlphaMode alphaMode =
+										  utility::graphic::AlphaMode::Opaque);
+
+		/**
 		 * @brief Releases every cached GPU wrapper owned by this manager.
 		 *
 		 * Clears the material, texture and shader caches. With the wrappers

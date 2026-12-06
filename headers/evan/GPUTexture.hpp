@@ -224,6 +224,23 @@ namespace evan
 				   const SamplerSettings &settings = SamplerSettings {});
 
 		/**
+		 * @brief Wraps an existing image view and sampler as a texture.
+		 *
+		 * The wrapper is non-owning: the image, the view and the sampler stay
+		 * owned by the caller, so destroying the texture does not release
+		 * them. This is what lets a RenderTarget expose its color image to a
+		 * material without duplicating the GPU resources.
+		 *
+		 * @param deviceContext The device the resources belong to, kept alive
+		 * for the lifetime of the wrapper.
+		 * @param type The texture type used for material binding.
+		 * @param view The image view to sample.
+		 * @param sampler The sampler used to read the image.
+		 */
+		GPUTexture(std::shared_ptr<DeviceContext> deviceContext,
+				   TextureType type, VkImageView view, VkSampler sampler);
+
+		/**
 		 * @brief Destructs the GPUTexture object by cleaning up Vulkan
 		 * resources such as the image, image view, and sampler.
 		 */
@@ -414,6 +431,14 @@ namespace evan
 		 * Vulkan resources.
 		 */
 		std::shared_ptr<DeviceContext> _deviceContext;
+
+		/**
+		 * @brief Whether this texture owns the image, view and sampler.
+		 *
+		 * False for the wrapper created around a RenderTarget color image:
+		 * the target releases those resources itself.
+		 */
+		bool _ownsResources = true;
 
 		private:
 		/**

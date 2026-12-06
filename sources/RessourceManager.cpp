@@ -7,6 +7,8 @@
 
 #include "evan/RessourceManager.hpp"
 
+#include <utility>
+
 #include "evan/FrameStats.hpp"
 
 evan::RessourceManager::RessourceManager(
@@ -250,6 +252,54 @@ uint32_t
 		<< shaderID << ").";
 
 	return variantID;
+}
+
+uint32_t evan::RessourceManager::createMaterialFromTexture(
+	const std::string &shaderName, std::shared_ptr<GPUTexture> texture,
+	utility::graphic::AlphaMode alphaMode)
+{
+	auto renderer = _renderer.lock();
+	if (!renderer) {
+		this->getLogger().warning()
+			<< "Cannot create a material from a texture before the renderer "
+			   "exists.";
+		return 0;
+	}
+	if (!texture) {
+		this->getLogger().warning()
+			<< "Cannot create a material from a null texture.";
+		return 0;
+	}
+
+	const uint32_t shaderID = _ressourceProvider->getShaderID(shaderName);
+	if (shaderID == 0) {
+		this->getLogger().warning()
+			<< "Cannot create a material from a texture: shader '" << shaderName
+			<< "' not found.";
+		return 0;
+	}
+
+	uint32_t materialID = _nextMaterialVariantID;
+	while (materialID != 0 && _materials.contains(materialID)) {
+		materialID = ++_nextMaterialVariantID;
+	}
+	if (materialID == 0) {
+		this->getLogger().error()
+			<< "Material id space exhausted for shader '" << shaderName << "'.";
+		return 0;
+	}
+	_nextMaterialVariantID = materialID + 1;
+
+	std::vector<std::shared_ptr<GPUTexture>> textures { std::move(texture) };
+	_materials[materialID] = std::make_shared<GPUMaterial>(
+		_deviceContext, *renderer, shaderID, std::move(textures), alphaMode);
+	++_materialGeneration;
+
+	this->getLogger().info()
+		<< "Created material " << materialID << " from a texture with shader '"
+		<< shaderName << "' (id " << shaderID << ").";
+
+	return materialID;
 }
 
 /////////////
