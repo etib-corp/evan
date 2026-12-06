@@ -41,7 +41,7 @@ std::shared_ptr<evan::ASwapchainContext>
 	this->getLogger().info()
 		<< "Creating swapchain context for Desktop platform...";
 	auto swapchainContext =
-		std::make_shared<DesktopSwapchainContext>(deviceContext, _window);
+		std::make_shared<WindowSwapchainContext>(deviceContext, *this);
 
 	auto viewportSize = swapchainContext->getViewportSize();
 	VkExtent2D extent { static_cast<uint32_t>(viewportSize.x),
@@ -150,6 +150,19 @@ std::vector<std::shared_ptr<utility::event::Event>>
 	_textInputEvents.clear();
 
 	return events;
+}
+
+VkExtent2D evan::IDesktopPlatform::getFramebufferExtent() const
+{
+	int width  = 0;
+	int height = 0;
+
+	if (_window != nullptr) {
+		glfwGetFramebufferSize(_window, &width, &height);
+	}
+
+	return { static_cast<uint32_t>(width > 0 ? width : 0),
+			 static_cast<uint32_t>(height > 0 ? height : 0) };
 }
 
 std::vector<std::string>
