@@ -16,6 +16,11 @@
 #include <filesystem>
 #include <vector>
 
+namespace utility
+{
+	class SystemIO;
+}	 // namespace utility
+
 namespace evan
 {
 	/**
@@ -40,9 +45,12 @@ namespace evan
 	 * non-fatal and simply leaves the renderer compiling its pipelines
 	 * uncached.
 	 *
-	 * @note The blob is written atomically (temporary file followed by a
-	 * rename) so a process killed during shutdown can never leave a truncated
-	 * file behind.
+	 * @note The blob is written atomically by `SystemIO::create`, so a
+	 * process killed during shutdown can never leave a truncated file behind.
+	 *
+	 * @note The `SystemIO` used to load and persist the blob must outlive the
+	 * cache. `DeviceContext` guarantees this because `Engine` releases the
+	 * device context before the resource provider that owns the IO.
 	 */
 	class PipelineCache:
 		protected utility::logging::Loggable<PipelineCache,
@@ -89,28 +97,35 @@ namespace evan
 							 const VkPipelineCacheHeaderVersionOne &expected);
 
 		/**
-		 * @brief Reads a whole pipeline cache blob from disk.
+		 * @brief Reads a whole pipeline cache blob through a file system.
 		 *
+		 * The blob is dropped from @p io once it has been copied, so a large
+		 * cache is not retained in the asset map for the process lifetime.
+		 *
+		 * @param io File system used to read the blob.
 		 * @param path Path of the blob to read.
 		 * @param blob Output vector receiving the raw bytes. It is cleared
 		 * when the read fails.
 		 * @return True when the file was read completely, false otherwise.
 		 */
-		[[nodiscard]] static bool readBlob(const std::filesystem::path &path,
+		[[nodiscard]] static bool readBlob(utility::SystemIO &io,
+										   const std::filesystem::path &path,
 										   std::vector<std::byte> &blob);
 
 		/**
-		 * @brief Writes a pipeline cache blob to disk atomically.
+		 * @brief Writes a pipeline cache blob through a file system.
 		 *
-		 * Missing parent directories are created. The blob is first written
-		 * to a temporary file next to @p path and then renamed over it, so a
-		 * concurrent reader never observes a partially written cache.
+		 * The file system owns parent directory creation and atomic
+		 * replacement, so a concurrent reader never observes a partially
+		 * written cache.
 		 *
+		 * @param io File system used to write the blob.
 		 * @param path Path of the blob to write.
 		 * @param blob Raw bytes to persist.
 		 * @return True when the blob was written, false otherwise.
 		 */
-		[[nodiscard]] static bool writeBlob(const std::filesystem::path &path,
+		[[nodiscard]] static bool writeBlob(utility::SystemIO &io,
+											const std::filesystem::path &path,
 											const std::vector<std::byte> &blob);
 
 		/**
@@ -124,15 +139,19 @@ namespace evan
 		 * @param device The logical device the cache belongs to.
 		 * @param physicalDevice The physical device used to validate the
 		 * persisted blob.
+		 * @param io File system used to load and persist the blob. Must
+		 * outlive the cache.
 		 * @param path Path of the persisted blob, or an empty path to keep
 		 * the cache in memory only.
+		 *
+		 * @note A null IO or an empty path keeps the cache in memory only.
 		 *
 		 * @note This method never reports failure. When the cache cannot be
 		 * created at all, getHandle() keeps returning `VK_NULL_HANDLE`, which
 		 * `vkCreateGraphicsPipelines` accepts as "no cache".
 		 */
 		void init(VkDevice device, VkPhysicalDevice physicalDevice,
-				  const std::filesystem::path &path);
+				  utility::SystemIO &io, const std::filesystem::path &path);
 
 		/**
 		 * @brief Flushes the pipeline cache to the path given to init().
@@ -169,11 +188,11 @@ namespace evan
 		/**
 		 * @brief Tells whether the cache is written to and read from disk.
 		 *
-		 * @return True when a path was given to init().
+		 * @return True when an IO and a non-empty path were given to init().
 		 */
 		[[nodiscard]] bool isPersistent() const
 		{
-			return !_path.empty();
+			return _io != nullptr && !_path.empty();
 		}
 
 		private:
@@ -189,6 +208,14 @@ namespace evan
 		 * pipelines are compiled without any cache.
 		 */
 		VkPipelineCache _handle = VK_NULL_HANDLE;
+
+		/**
+		 * @brief File system used to load and persist the blob.
+		 *
+		 * Null when persistence is disabled. The pointed-to IO must outlive
+		 * the cache.
+		 */
+		utility::SystemIO *_io = nullptr;
 
 		/**
 		 * @brief Path of the persisted blob, empty when persistence is
