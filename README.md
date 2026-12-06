@@ -1,21 +1,21 @@
 # Evan
 
 Evan is the rendering and runtime layer used by XIDER. It provides the Vulkan
-graphics pipeline, platform backends for OpenXR and GLFW, and the frame/update
-loop that drives the application.
+graphics pipeline, platform backends for OpenXR, GLFW and Android native
+windows, and the frame/update loop that drives the application.
 
 ## What It Provides
 
 - Vulkan-based rendering and swapchain management.
-- Desktop and XR platform abstractions.
+- Desktop, XR and Android window platform abstractions.
 - Mesh, shader, and material helpers.
-- Optional backend integration for OpenXR or GLFW.
+- Optional backend integration for OpenXR, GLFW or Android native windows.
 
 ## Key Concepts
 
 - **Engine** — owns the frame loop and coordinates update, draw, and present.
-- **Platform** — abstracts the target backend (OpenXR or GLFW) and platform
-  (Android, Linux, Windows, macOS).
+- **Platform** — abstracts the target backend (OpenXR, GLFW or Android surface)
+  and platform (Android, Linux, Windows, macOS).
 - **Device & swapchain** — manage Vulkan resources and frame ownership.
 - **Render objects** — GPU meshes registered through the engine and drawn each
   frame.
@@ -41,13 +41,23 @@ cmake --build build
 - CMake 3.10+
 - A C++20 compiler
 - The Vulkan SDK (download from [LunarG](https://vulkan.lunarg.com/sdk/home))
+- The Android NDK, configured through its CMake toolchain file (only for
+  `BUILD_FOR_ANDROID`)
 - Doxygen + Graphviz (only for `-DBUILD_DOCS=ON`)
 
 Evan fetches its dependencies (Utility, GLM, STB) via CMake `FetchContent`.
 
 ### Configure and build
 
-Select exactly one backend and one platform:
+Select exactly one backend and one platform. Unsupported pairs are rejected
+at configure time:
+
+| Platform | Backends | Presentation |
+| --- | --- | --- |
+| Linux | `BUILD_FOR_GLFW`, `BUILD_FOR_OPENXR` | GLFW window, XR session |
+| macOS | `BUILD_FOR_GLFW` | GLFW window (MoltenVK) |
+| Windows | `BUILD_FOR_GLFW` | GLFW window |
+| Android | `BUILD_FOR_OPENXR`, `BUILD_FOR_ANDROID_SURFACE` | XR session, `ANativeWindow` surface |
 
 ```sh
 cmake -S . -B build \
@@ -56,6 +66,17 @@ cmake -S . -B build \
   -DBUILD_TESTING=ON
 cmake --build build
 ctest --test-dir build --output-on-failure
+```
+
+For an Android native window build, pass the NDK toolchain:
+
+```sh
+cmake -S . -B build \
+  -DCMAKE_TOOLCHAIN_FILE=$ANDROID_NDK/build/cmake/android.toolchain.cmake \
+  -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-24 \
+  -DBUILD_FOR_ANDROID=ON \
+  -DBUILD_FOR_ANDROID_SURFACE=ON
+cmake --build build
 ```
 
 Optional options:
