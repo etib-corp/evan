@@ -99,13 +99,10 @@ namespace evan
 		DeviceContext(const IPlatform &platform,
 					  const std::filesystem::path &pipelineCachePath);
 
-		 * @brief Releases the device resources and persists the pipeline
-		 * cache.
-		 *
-		 * The cache is flushed through the IO given to the constructor, which
-		 * must therefore still be alive.
-		 */
-		~DeviceContext();
+		*@brief Releases the device resources and persists the pipeline *
+			 cache.**
+				 The cache is flushed through the IO given to the constructor,
+			which *must therefore still be alive.* / ~DeviceContext();
 
 		/**
 		 * @brief Retrieves the number of MSAA samples used by this device
