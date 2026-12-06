@@ -61,8 +61,9 @@ namespace evan
 		 * select the physical device, and create the logical device.
 		 * @param systemIO File system used to load and persist the pipeline
 		 * cache. Must outlive the device context.
-		 * @param pipelineCachePath Path of the persisted pipeline cache, or an
-		 * empty path to keep the cache in memory only.
+		 * @param pipelineCachePath Path of the persisted pipeline cache,
+		 * resolved by `evan::resolvePipelineCachePath`, or an empty path to
+		 * keep the cache in memory only.
 		 *
 		 * @note The constructor performs several Vulkan initialization steps,
 		 * including:
@@ -81,28 +82,13 @@ namespace evan
 					  std::filesystem::path pipelineCachePath);
 
 		/**
-		 * @brief Constructs a DeviceContext with an explicit pipeline cache
-		 * path.
+		 * @brief Releases the device resources and persists the pipeline
+		 * cache.
 		 *
-		 * Behaves like the platform-only constructor, but persists the
-		 * pipeline cache to the given path instead of asking the platform for
-		 * one. `Engine` passes the path resolved by
-		 * `evan::resolvePipelineCachePath`, so the resource provider writable
-		 * root is preferred over the platform cache root.
-		 *
-		 * @param platform A reference to an IPlatform instance that provides
-		 * platform-specific implementations for Vulkan device management
-		 * operations.
-		 * @param pipelineCachePath Path of the persisted pipeline cache, or an
-		 * empty path to keep the cache in memory only.
+		 * The cache is flushed through the IO given to the constructor, which
+		 * must therefore still be alive.
 		 */
-		DeviceContext(const IPlatform &platform,
-					  const std::filesystem::path &pipelineCachePath);
-
-		*@brief Releases the device resources and persists the pipeline *
-			 cache.**
-				 The cache is flushed through the IO given to the constructor,
-			which *must therefore still be alive.* / ~DeviceContext();
+		~DeviceContext();
 
 		/**
 		 * @brief Retrieves the number of MSAA samples used by this device

@@ -129,11 +129,6 @@ static VKAPI_ATTR VkBool32 VKAPI_CALL defaultDebugCallback(
 	return VK_FALSE;
 }
 
-evan::DeviceContext::DeviceContext(const IPlatform &platform)
-	: DeviceContext(platform, platform.getPipelineCachePath())
-{
-}
-
 evan::DeviceContext::DeviceContext(const IPlatform &platform,
 								   utility::SystemIO &systemIO,
 								   std::filesystem::path pipelineCachePath)

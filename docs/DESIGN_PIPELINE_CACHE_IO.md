@@ -328,18 +328,11 @@ The root overload exists so `IPlatform::getPipelineCachePath()` can stay as a
 source-compatible shim: it delegates to `resolvePipelineCachePath(getCacheRoot())`
 and therefore keeps exactly its previous behavior until #198 removes it.
 
-While #196 is not merged the resolver result is handed to `DeviceContext`
-through a path-only overload:
-
-```cpp
-DeviceContext(const IPlatform &platform,
-              const std::filesystem::path &pipelineCachePath);
-```
-
-The platform-only constructor still exists and delegates with
-`platform.getPipelineCachePath()`. Once #196 lands, the `utility::SystemIO &`
-parameter of §6.2 is added in front of the path and the shim constructor is
-dropped.
+Now that #196 has landed, the resolver result is handed to `DeviceContext`
+through the constructor of §6.2, which takes the `utility::SystemIO &` in
+front of the path. The intermediate path-only and platform-only constructors
+are dropped: the only way to build a device context is the one `Engine` uses,
+so no caller can forget the IO the cache needs to persist.
 
 ### 6.4 `IPlatform`: move cache policy out
 

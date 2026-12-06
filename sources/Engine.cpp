@@ -115,7 +115,7 @@ evan::Engine::Engine(
 
 	_deviceContext = std::make_shared<DeviceContext>(
 		*platform, _ressourceProvider->getSystemInterface(),
-		platform->getPipelineCachePath());
+		evan::resolvePipelineCachePath(*_ressourceProvider, *platform));
 
 	// The sample count is baked into the render pass and the framebuffers the
 	// swapchain creates, so it has to be applied before the swapchain exists.
