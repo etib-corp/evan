@@ -22,6 +22,8 @@ graph TD
     GeometryCache -.-> GPUMesh
     Renderer --> MaterialManager[RessourceManager]
     MaterialManager --> GPUMaterial[GPUMaterial]
+    Renderer --> RenderTarget[RenderTarget]
+    RenderTarget -.->|non-owning texture| GPUMaterial
 
     Platform --> Backend[Backend: OpenXR / GLFW]
 ```
@@ -34,6 +36,10 @@ graph TD
 - **Geometry cache** is owned by the device context and hands out one shared
   `GPUMesh` per mesh content and material, so objects built from the same mesh
   share their vertex and index buffers instead of uploading them once each.
+- **Render target** is an offscreen color image the renderer can draw the
+  registered scene into from an arbitrary view. It owns its depth image,
+  render pass and framebuffer, and exposes a non-owning `GPUTexture` so a
+  material can sample it. See [DESIGN_OFFSCREEN.md](./DESIGN_OFFSCREEN.md).
 - **Debug renderer** is optional (`BUILD_DEBUG_RENDERER`) and lives outside the
   engine: the application feeds it input events and it draws unit primitives
   placed by per-object transforms through the public `Engine` API. The engine
