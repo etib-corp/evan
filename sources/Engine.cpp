@@ -19,6 +19,7 @@
 #include <utility/event/hand_button_event.hpp>
 
 #include "evan/Engine.hpp"
+#include "evan/PipelineCachePath.hpp"
 #include "evan/RenderObject.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -112,7 +113,9 @@ evan::Engine::Engine(
 	ressourceProvider->loadShader(shaderPrefix + "mesh.vert.spv",
 								  shaderPrefix + "mesh.frag.spv");
 
-	_deviceContext = std::make_shared<DeviceContext>(*platform);
+	_deviceContext = std::make_shared<DeviceContext>(
+		*platform,
+		evan::resolvePipelineCachePath(*_ressourceProvider, *platform));
 
 	// The sample count is baked into the render pass and the framebuffers the
 	// swapchain creates, so it has to be applied before the swapchain exists.

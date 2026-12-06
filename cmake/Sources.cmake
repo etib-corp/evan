@@ -23,6 +23,7 @@ set(EVAN_SOURCES_COMMON
     sources/IPlatform.cpp
     sources/MemoryType.cpp
     sources/PipelineCache.cpp
+    sources/PipelineCachePath.cpp
     sources/RenderObject.cpp
     sources/RenderTarget.cpp
     sources/Renderer.cpp
