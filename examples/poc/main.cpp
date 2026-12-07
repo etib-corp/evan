@@ -299,8 +299,8 @@ int main(void)
 	const bool quadDoubleSided =
 		readCountEnv("EVAN_POC_QUAD_DOUBLE_SIDED", 1) != 0;
 
-	auto resources = evan::examples::createResources();
 	auto platform  = evan::examples::createPlatform({ "evan poc", 800, 600 });
+	auto resources = evan::examples::createResources(*platform);
 
 	evan::Engine engine(resources.ressourceProvider, platform);
 

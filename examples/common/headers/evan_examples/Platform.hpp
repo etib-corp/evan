@@ -60,9 +60,15 @@ namespace evan::examples
 
 	/**
 	 * @brief Creates the system IO and the resource provider of an example.
+	 *
+	 * The platform cache root is handed to the IO as its writable root, so the
+	 * engine persists the pipeline cache under the directory the platform
+	 * allows the application to write to.
+	 *
+	 * @param platform Platform whose cache root the IO may write to.
 	 * @return Both objects, ready to construct an Engine with.
 	 */
-	Resources createResources(void);
+	Resources createResources(const evan::IPlatform &platform);
 
 	/**
 	 * @brief Creates the platform of the current build.

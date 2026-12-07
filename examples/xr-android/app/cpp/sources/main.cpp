@@ -106,11 +106,6 @@ void android_main(struct android_app *android_app)
 		static_cast<CommandHandler *>(app->userData)->handle(app, cmd);
 	};
 
-	utility::AndroidSystemIO androidSystemIO(
-		android_app->activity->assetManager);
-	std::shared_ptr<utility::RessourceProvider> ressourceProvider =
-		std::make_shared<utility::RessourceProvider>(androidSystemIO);
-
 	// Initialize XR platform data
 	evan::AndroidXrPlatform::AndroidPlatformData platformData {
 		.applicationVM		 = android_app->activity->vm,
@@ -125,6 +120,14 @@ void android_main(struct android_app *android_app)
 	android_app->userData = &commandHandler;
 
 	xrPlatform->setOptionArExtensionsEnabled(true);
+
+	// The platform owns the application cache directory, so the IO is created
+	// after it and uses that directory as its writable root. Without it the
+	// pipeline cache stays in memory only.
+	utility::AndroidSystemIO androidSystemIO(
+		android_app->activity->assetManager, xrPlatform->getCacheRoot());
+	std::shared_ptr<utility::RessourceProvider> ressourceProvider =
+		std::make_shared<utility::RessourceProvider>(androidSystemIO);
 
 	// Initialize Evan engine
 	evan::Engine engine(ressourceProvider, xrPlatform);
