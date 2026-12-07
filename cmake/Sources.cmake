@@ -24,6 +24,7 @@ set(EVAN_SOURCES_COMMON
     sources/MemoryType.cpp
     sources/MovementEvent.cpp
     sources/PipelineCache.cpp
+    sources/PipelineCachePath.cpp
     sources/RenderObject.cpp
     sources/RenderTarget.cpp
     sources/Renderer.cpp

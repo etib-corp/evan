@@ -61,8 +61,9 @@ namespace evan
 		 * select the physical device, and create the logical device.
 		 * @param systemIO File system used to load and persist the pipeline
 		 * cache. Must outlive the device context.
-		 * @param pipelineCachePath Path of the persisted pipeline cache, or an
-		 * empty path to keep the cache in memory only.
+		 * @param pipelineCachePath Path of the persisted pipeline cache,
+		 * resolved by `evan::resolvePipelineCachePath`, or an empty path to
+		 * keep the cache in memory only.
 		 *
 		 * @note The constructor performs several Vulkan initialization steps,
 		 * including:

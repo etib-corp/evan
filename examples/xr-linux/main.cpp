@@ -35,8 +35,8 @@
 
 int main(void)
 {
-	auto resources = evan::examples::createResources();
 	auto platform  = evan::examples::createPlatform({});
+	auto resources = evan::examples::createResources(*platform);
 
 	evan::Engine engine(resources.ressourceProvider, platform);
 

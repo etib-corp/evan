@@ -22,6 +22,10 @@
 
 #include <evan/IPlatform.hpp>
 #include <evan/PipelineCache.hpp>
+#include <evan/PipelineCachePath.hpp>
+
+#include <utility/ressource_provider.hpp>
+#include <utility/system_io/default_system_io.hpp>
 
 #include <utility/system_io/default_system_io.hpp>
 
@@ -172,7 +176,7 @@ namespace xider::tests
 		};
 
 		/**
-		 * @brief Minimal platform exposing the protected cache root.
+		 * @brief Minimal platform reporting a fixed cache root.
 		 *
 		 * The pipeline cache path only depends on the cache root and on the
 		 * environment, so the device related entry points are never called and
@@ -520,5 +524,107 @@ namespace xider::tests
 		const TestablePlatform platform { std::filesystem::path {} };
 
 		EXPECT_TRUE(platform.getPipelineCachePath().empty());
+	}
+
+	TEST(PipelineCacheTest, GetCacheRootExposesThePlatformDefault)
+	{
+		const TestablePlatform platform("/somewhere");
+
+		EXPECT_EQ(platform.getCacheRoot(), std::filesystem::path("/somewhere"));
+	}
+
+	TEST(PipelineCachePathTest, OverrideWins)
+	{
+		ScopedEnvironmentVariable clearedSwitch(kDisableVariable, "");
+		ScopedEnvironmentVariable overrideDirectory(kCacheDirVariable,
+													"/tmp/x");
+		utility::DefaultSystemIO systemIO("/tmp/p");
+		utility::RessourceProvider provider(systemIO);
+		const TestablePlatform platform("/tmp/o");
+
+		EXPECT_EQ(evan::resolvePipelineCachePath(provider, platform),
+				  std::filesystem::path("/tmp/x") / "evan" / "pipeline.bin");
+	}
+
+	TEST(PipelineCachePathTest, ProviderRootWins)
+	{
+		ScopedEnvironmentVariable clearedOverride(kCacheDirVariable, "");
+		ScopedEnvironmentVariable clearedSwitch(kDisableVariable, "");
+		utility::DefaultSystemIO systemIO("/tmp/p");
+		utility::RessourceProvider provider(systemIO);
+		const TestablePlatform platform("/tmp/o");
+
+		EXPECT_EQ(evan::resolvePipelineCachePath(provider, platform),
+				  std::filesystem::path("/tmp/p") / "evan" / "pipeline.bin");
+	}
+
+	TEST(PipelineCachePathTest, PlatformRootFallback)
+	{
+		ScopedEnvironmentVariable clearedOverride(kCacheDirVariable, "");
+		ScopedEnvironmentVariable clearedSwitch(kDisableVariable, "");
+		utility::DefaultSystemIO systemIO;
+		utility::RessourceProvider provider(systemIO);
+		const TestablePlatform platform("/tmp/o");
+
+		EXPECT_EQ(evan::resolvePipelineCachePath(provider, platform),
+				  std::filesystem::path("/tmp/o") / "evan" / "pipeline.bin");
+	}
+
+	TEST(PipelineCachePathTest, DisableSwitch)
+	{
+		ScopedEnvironmentVariable clearedOverride(kCacheDirVariable, "");
+		ScopedEnvironmentVariable disabled(kDisableVariable, "1");
+		utility::DefaultSystemIO systemIO("/tmp/p");
+		utility::RessourceProvider provider(systemIO);
+		const TestablePlatform platform("/tmp/o");
+
+		EXPECT_TRUE(evan::resolvePipelineCachePath(provider, platform).empty());
+	}
+
+	TEST(PipelineCachePathTest, DisableSwitchZero)
+	{
+		ScopedEnvironmentVariable disabled(kDisableVariable, "0");
+		ScopedEnvironmentVariable clearedOverride(kCacheDirVariable, "");
+		utility::DefaultSystemIO systemIO("/tmp/p");
+		utility::RessourceProvider provider(systemIO);
+		const TestablePlatform platform("/tmp/o");
+
+		EXPECT_EQ(evan::resolvePipelineCachePath(provider, platform),
+				  std::filesystem::path("/tmp/p") / "evan" / "pipeline.bin");
+	}
+
+	TEST(PipelineCachePathTest, NoWritableLocation)
+	{
+		ScopedEnvironmentVariable clearedOverride(kCacheDirVariable, "");
+		ScopedEnvironmentVariable clearedSwitch(kDisableVariable, "");
+		utility::DefaultSystemIO systemIO;
+		utility::RessourceProvider provider(systemIO);
+		const TestablePlatform platform { std::filesystem::path {} };
+
+		EXPECT_TRUE(evan::resolvePipelineCachePath(provider, platform).empty());
+	}
+
+	TEST(PipelineCachePathTest, EmptyOverrideFallsThrough)
+	{
+		ScopedEnvironmentVariable clearedOverride(kCacheDirVariable, "");
+		ScopedEnvironmentVariable clearedSwitch(kDisableVariable, "");
+		utility::DefaultSystemIO systemIO("/tmp/p");
+		utility::RessourceProvider provider(systemIO);
+		const TestablePlatform platform("/tmp/o");
+
+		EXPECT_EQ(evan::resolvePipelineCachePath(provider, platform),
+				  std::filesystem::path("/tmp/p") / "evan" / "pipeline.bin");
+	}
+
+	TEST(PipelineCachePathTest, ResolvesFromAnExplicitRoot)
+	{
+		ScopedEnvironmentVariable clearedOverride(kCacheDirVariable, "");
+		ScopedEnvironmentVariable clearedSwitch(kDisableVariable, "");
+
+		EXPECT_EQ(
+			evan::resolvePipelineCachePath(std::filesystem::path("/tmp/o")),
+			std::filesystem::path("/tmp/o") / "evan" / "pipeline.bin");
+		EXPECT_TRUE(
+			evan::resolvePipelineCachePath(std::filesystem::path {}).empty());
 	}
 }	 // namespace xider::tests
