@@ -19,6 +19,7 @@
 #include <utility/event/hand_button_event.hpp>
 
 #include "evan/Engine.hpp"
+#include "evan/MovementEvent.hpp"
 #include "evan/RenderObject.hpp"
 
 #include <glm/gtc/matrix_transform.hpp>
@@ -667,6 +668,10 @@ void evan::Engine::pollEvents()
 		return;
 	}
 	for (auto &event: events) {
+		// Continuous movement is engine-only: it must not reach UI consumers,
+		// which would mistake the held-key axis for real keyboard input.
+		if (std::dynamic_pointer_cast<evan::MovementEvent>(event))
+			continue;
 		callback(event);
 	}
 }
@@ -682,11 +687,10 @@ void evan::Engine::handleViewportInput(
 	auto lastMousePosition		   = _lastMousePosition;
 
 	for (const auto &event: events) {
-		if (auto keyboardEvent =
-				std::dynamic_pointer_cast<utility::event::KeyboardEvent>(
-					event)) {
-			handleKeyboardMovement(keyboardEvent, orientation, position, 100.0f,
-								   _deltaTime);
+		if (auto movementEvent =
+				std::dynamic_pointer_cast<evan::MovementEvent>(event)) {
+			handleMovement(movementEvent, orientation, position, 100.0f,
+						   _deltaTime);
 			continue;
 		}
 
@@ -730,51 +734,21 @@ void evan::Engine::handleViewportInput(
 	}
 }
 
-void evan::Engine::handleKeyboardMovement(
-	const std::shared_ptr<utility::event::KeyboardEvent> &keyboardEvent,
+void evan::Engine::handleMovement(
+	const std::shared_ptr<evan::MovementEvent> &movementEvent,
 	const utility::graphic::OrientationF &orientation,
 	utility::graphic::PositionF &position, float movementSpeed, float deltaTime)
 {
-	if (!keyboardEvent->getIsDownEvent())
-		return;
-
-	auto keycode = keyboardEvent->getKeycode();
 	glm::quat q(orientation.w, orientation.x, orientation.y, orientation.z);
 
-	glm::vec3 forward = glm::normalize(q * glm::vec3(0.0f, 0.0f, -1.0f));
-	glm::vec3 right	  = glm::normalize(q * glm::vec3(1.0f, 0.0f, 0.0f));
-	glm::vec3 up	  = glm::normalize(q * glm::vec3(0.0f, 1.0f, 0.0f));
+	const glm::vec3 forward = glm::normalize(q * glm::vec3(0.0f, 0.0f, -1.0f));
+	const glm::vec3 right	= glm::normalize(q * glm::vec3(1.0f, 0.0f, 0.0f));
+	const glm::vec3 up		= glm::normalize(q * glm::vec3(0.0f, 1.0f, 0.0f));
 
-	glm::vec3 movement(0.0f);
-
-	switch (keycode) {
-		case utility::event::KeyboardEvent::KeyCode::W:
-		case utility::event::KeyboardEvent::KeyCode::Up:
-			movement = forward;
-			break;
-		case utility::event::KeyboardEvent::KeyCode::S:
-		case utility::event::KeyboardEvent::KeyCode::Down:
-			movement = -forward;
-			break;
-		case utility::event::KeyboardEvent::KeyCode::A:
-		case utility::event::KeyboardEvent::KeyCode::Left:
-			movement = -right;
-			break;
-		case utility::event::KeyboardEvent::KeyCode::D:
-		case utility::event::KeyboardEvent::KeyCode::Right:
-			movement = right;
-			break;
-		case utility::event::KeyboardEvent::KeyCode::Q:
-			movement = -up;
-			break;
-		case utility::event::KeyboardEvent::KeyCode::E:
-			movement = up;
-			break;
-		default:
-			return;
-	}
-
-	movement *= movementSpeed * deltaTime;
+	const glm::vec3 movement =
+		(forward * movementEvent->getForward()
+		 + right * movementEvent->getRight() + up * movementEvent->getUp())
+		* movementSpeed * deltaTime;
 
 	position = utility::graphic::PositionF(position.getX() + movement.x,
 										   position.getY() + movement.y,
