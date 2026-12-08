@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "evan/IWindowSurfacePlatform.hpp"
 #include "evan/IPlatform.hpp"
 #include "evan/MovementEvent.hpp"
 #include "evan/glfw/DesktopBackend.hpp"
@@ -32,7 +33,7 @@ namespace evan
 	 * Desktop. It handles platform-specific functionality related to Desktop
 	 * using GLFW for window management and event handling.
 	 */
-	class IDesktopPlatform: public IPlatform
+	class IDesktopPlatform: public IWindowSurfacePlatform
 	{
 		public:
 		/**
@@ -95,6 +96,14 @@ namespace evan
 		 * create a window surface that can be used with Vulkan.
 		 */
 		virtual VkSurfaceKHR createSurface(VkInstance instance) const = 0;
+
+		/**
+		 * @brief Get the current GLFW framebuffer size in pixels.
+		 *
+		 * @return The framebuffer extent, or `{0, 0}` when the window is
+		 * missing.
+		 */
+		VkExtent2D getFramebufferExtent() const override;
 
 		/**
 		 * @brief Create a device context for the Desktop platform.

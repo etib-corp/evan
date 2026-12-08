@@ -62,14 +62,27 @@ set(EVAN_SOURCES_OPENXR_ANDROID
     sources/openxr/platform/AndroidXrPlatform.cpp
 )
 
+# Windowed backends share the Vulkan device and swapchain implementation. Each
+# backend adds its own platform class and input handling on top of it.
+set(EVAN_SOURCES_WINDOW_SURFACE
+    sources/WindowSurfaceBackend.cpp
+    sources/WindowSwapchainContext.cpp
+    sources/WindowSwapchainImage.cpp
+)
+
 # GLFW sources.
 set(EVAN_SOURCES_GLFW
+    ${EVAN_SOURCES_WINDOW_SURFACE}
     sources/glfw/DesktopBackend.cpp
-    sources/glfw/DesktopSwapchainContext.cpp
-    sources/glfw/DesktopSwapchainImage.cpp
     sources/glfw/GlfwContext.cpp
     sources/glfw/IDesktopPlatform.cpp
     sources/glfw/platform/LinuxDesktopPlatform.cpp
     sources/glfw/platform/MacOsDesktopPlatform.cpp
     sources/glfw/platform/WindowsPlatoform.cpp
+)
+
+# Android native window sources (BUILD_FOR_ANDROID_SURFACE).
+set(EVAN_SOURCES_ANDROID_SURFACE
+    ${EVAN_SOURCES_WINDOW_SURFACE}
+    sources/android/AndroidSurfacePlatform.cpp
 )

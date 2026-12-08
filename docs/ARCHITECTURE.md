@@ -25,11 +25,12 @@ graph TD
     Renderer --> RenderTarget[RenderTarget]
     RenderTarget -.->|non-owning texture| GPUMaterial
 
-    Platform --> Backend[Backend: OpenXR / GLFW]
+    Platform --> Backend[Backend: OpenXR / GLFW / Android surface]
 ```
 
 - **Engine** owns the frame loop and coordinates update, draw, and present.
-- **Platform** abstracts the target backend (OpenXR or GLFW) and platform.
+- **Platform** abstracts the target backend (OpenXR, GLFW or Android surface)
+  and platform.
 - **Device & swapchain** manage Vulkan resources and frame ownership.
 - **Renderer** owns the registry of render objects and their GPU meshes, and
   draws them each frame; GPU materials are managed by the `RessourceManager`.
@@ -75,7 +76,10 @@ buffer that was in flight on each slot.
 
 - `BUILD_FOR_GLFW` enables desktop platform support.
 - `BUILD_FOR_OPENXR` enables XR support.
-- Android-specific paths are enabled when the selected platform is Android.
+- `BUILD_FOR_ANDROID_SURFACE` enables the Android native window backend; it
+  requires `BUILD_FOR_ANDROID`.
+- Android-specific paths are enabled when the selected platform is Android,
+  either through OpenXR or through the native window surface backend.
 - `BUILD_DEBUG_RENDERER` (default `ON`) builds the optional `DebugRenderer`
   and defines `EVAN_HAS_DEBUG_RENDERER` for consumers. Turn it off for release
   artifacts; the samples guard their wiring with that macro.

@@ -13,9 +13,11 @@ Nothing is globbed. Every file is listed by hand.
    `headers/evan/glfw/` or `headers/evan/openxr/`).
 2. Source: `sources/<Name>.cpp`, same sub-directory as the header.
 3. Add the `.cpp` to the right list in `cmake/Sources.cmake`:
-   `EVAN_SOURCES_COMMON`, `EVAN_SOURCES_GLFW`, `EVAN_SOURCES_OPENXR` or
+   `EVAN_SOURCES_COMMON`, `EVAN_SOURCES_WINDOW_SURFACE`, `EVAN_SOURCES_GLFW`,
+   `EVAN_SOURCES_ANDROID_SURFACE`, `EVAN_SOURCES_OPENXR` or
    `EVAN_SOURCES_OPENXR_ANDROID`. A file in the wrong list is compiled for the
-   wrong backend.
+   wrong backend. Windowed backends (GLFW and Android surface) both include
+   `EVAN_SOURCES_WINDOW_SURFACE`.
 4. Follow a neighbouring file for the license header, namespace, Doxygen
    comments and class layout (public, protected, private; `_` prefix on
    members).

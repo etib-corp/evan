@@ -2,69 +2,56 @@
 ** ETIB PROJECT, 2026
 ** evan
 ** File description:
-** DesktopSwapchainContext
+** WindowSwapchainContext
 */
 
-#include "evan/glfw/DesktopSwapchainContext.hpp"
+#include "evan/WindowSwapchainContext.hpp"
 
 #include "evan/CheckedCast.hpp"
 #include "evan/DeviceContext.hpp"
 
-std::unordered_map<GLFWwindow *, evan::DesktopSwapchainContext *>
-	evan::DesktopSwapchainContext::_contexts {};
-
-evan::DesktopSwapchainContext::DesktopSwapchainContext(
-	const DeviceContext &deviceContext, GLFWwindow *window)
-	: _referenceWindow(window)
+evan::WindowSwapchainContext::WindowSwapchainContext(
+	const DeviceContext &deviceContext, const IWindowSurfacePlatform &platform)
+	: _platform(&platform)
 	, _msaaSamples(deviceContext.getMsaaSamples())
+	, _lastFramebufferExtent(platform.getFramebufferExtent())
 {
-	this->getLogger().info() << "Initializing DesktopSwapchainContext...";
+	this->getLogger().info() << "Initializing WindowSwapchainContext...";
 
 	this->createRenderPass(deviceContext.getDeviceBackend(), _msaaSamples,
 						   desktopColorAttachmentMode(_msaaSamples));
 
 	this->getLogger().info()
-		<< "Creating swapchain images for DesktopSwapchainContext...";
-	_swapchainImages.push_back(std::make_shared<DesktopSwapchainImage>(
-		deviceContext, window, _renderPass));
+		<< "Creating swapchain images for WindowSwapchainContext...";
+	_swapchainImages.push_back(std::make_shared<WindowSwapchainImage>(
+		deviceContext, _lastFramebufferExtent, _renderPass));
 
 	_viewSet.resize(1);
-
-	this->getLogger().info()
-		<< "Registering GLFW framebuffer size callback for proactive swapchain "
-		   "recreation...";
-	_contexts[window] = this;
-	glfwSetFramebufferSizeCallback(
-		window, &DesktopSwapchainContext::framebufferSizeCallback);
 }
 
-evan::DesktopSwapchainContext::~DesktopSwapchainContext()
+evan::WindowSwapchainContext::~WindowSwapchainContext()
 {
-	this->getLogger().info() << "Destroying DesktopSwapchainContext...";
-	if (_referenceWindow) {
-		glfwSetFramebufferSizeCallback(_referenceWindow, nullptr);
-		_contexts.erase(_referenceWindow);
-	}
+	this->getLogger().info() << "Destroying WindowSwapchainContext...";
 }
 
 ////////////////////
 // Public Methods //
 ////////////////////
 
-void evan::DesktopSwapchainContext::destroy(VkDevice device)
+void evan::WindowSwapchainContext::destroy(VkDevice device)
 {
 	this->getLogger().info() << "Destroying swapchain and associated resources "
-								"for DesktopSwapchainContext...";
+								"for WindowSwapchainContext...";
 
 	this->getLogger().info()
-		<< "Destroying render pass for DesktopSwapchainContext...";
+		<< "Destroying render pass for WindowSwapchainContext...";
 	if (_renderPass != VK_NULL_HANDLE) {
 		vkDestroyRenderPass(device, _renderPass, nullptr);
 		_renderPass = VK_NULL_HANDLE;
 	}
 
 	this->getLogger().info()
-		<< "Destroying swapchain images for DesktopSwapchainContext...";
+		<< "Destroying swapchain images for WindowSwapchainContext...";
 	for (const auto &swapchainImage: _swapchainImages) {
 		this->getLogger().info() << "Destroying swapchain image and releasing "
 									"associated resources...";
@@ -72,11 +59,11 @@ void evan::DesktopSwapchainContext::destroy(VkDevice device)
 	}
 }
 
-void evan::DesktopSwapchainContext::recreateSwapchain(
+void evan::WindowSwapchainContext::recreateSwapchain(
 	const DeviceContext &deviceContext, VkRenderPass renderpass)
 {
 	this->getLogger().info() << "Recreating swapchain and associated resources "
-								"for DesktopSwapchainContext...";
+								"for WindowSwapchainContext...";
 
 	auto device = deviceContext.getDeviceBackend()->getDevice();
 
@@ -88,18 +75,19 @@ void evan::DesktopSwapchainContext::recreateSwapchain(
 	VkSwapchainKHR oldSwapchain = VK_NULL_HANDLE;
 	if (!_swapchainImages.empty()) {
 		oldSwapchain =
-			dynamic_cast<DesktopSwapchainImage *>(_swapchainImages[0].get())
+			dynamic_cast<WindowSwapchainImage *>(_swapchainImages[0].get())
 				->_swapchain;
 	}
 
 	this->getLogger().info()
 		<< "Creating new swapchain image with the previous swapchain as "
 		   "oldSwapchain...";
-	auto newSwapchainImage = std::make_shared<DesktopSwapchainImage>(
-		deviceContext, _referenceWindow, renderpass, oldSwapchain);
+	auto newSwapchainImage = std::make_shared<WindowSwapchainImage>(
+		deviceContext, _platform->getFramebufferExtent(), renderpass,
+		oldSwapchain);
 
 	this->getLogger().info() << "Destroying existing swapchain images for "
-								"DesktopSwapchainContext...";
+								"WindowSwapchainContext...";
 	for (const auto &swapchainImage: _swapchainImages) {
 		this->getLogger().info() << "Destroying swapchain image and releasing "
 									"associated resources...";
@@ -116,17 +104,17 @@ void evan::DesktopSwapchainContext::recreateSwapchain(
 										   newSwapchainImage->getExtent());
 	this->getViewSet().setView(0, view);
 
-	_framebufferResized = false;
+	_lastFramebufferExtent = _platform->getFramebufferExtent();
 }
 
-VkResult evan::DesktopSwapchainContext::aquireImage(
+VkResult evan::WindowSwapchainContext::aquireImage(
 	uint32_t index, VkDevice device, VkSemaphore imageAvailableSemaphore,
 	VkFence inFlightFence, uint32_t &imageIndex)
 {
 	this->getLogger().info() << "Acquiring next available image from swapchain "
-								"for DesktopSwapchainContext...";
+								"for WindowSwapchainContext...";
 	VkSwapchainKHR swapchain =
-		evan::checkedCast<DesktopSwapchainImage>(*_swapchainImages[index])
+		evan::checkedCast<WindowSwapchainImage>(*_swapchainImages[index])
 			._swapchain;
 
 	this->getLogger().info()
@@ -136,39 +124,36 @@ VkResult evan::DesktopSwapchainContext::aquireImage(
 								 &imageIndex);
 }
 
-evan::ViewSet &evan::DesktopSwapchainContext::getViewSet()
+evan::ViewSet &evan::WindowSwapchainContext::getViewSet()
 {
 	return _viewSet;
 }
 
-const evan::ViewSet &evan::DesktopSwapchainContext::getViewSet() const
+const evan::ViewSet &evan::WindowSwapchainContext::getViewSet() const
 {
 	return _viewSet;
 }
 
-VkSampleCountFlagBits evan::DesktopSwapchainContext::getMsaaSamples() const
+VkSampleCountFlagBits evan::WindowSwapchainContext::getMsaaSamples() const
 {
 	return _msaaSamples;
 }
 
-bool evan::DesktopSwapchainContext::usesImageAvailableSemaphore() const
+bool evan::WindowSwapchainContext::usesImageAvailableSemaphore() const
 {
 	return true;
 }
 
-bool evan::DesktopSwapchainContext::needsSwapchainRecreation() const
+bool evan::WindowSwapchainContext::needsSwapchainRecreation() const
 {
-	return _framebufferResized;
-}
-
-void evan::DesktopSwapchainContext::framebufferSizeCallback(GLFWwindow *window,
-															int width,
-															int height)
-{
-	(void)width;
-	(void)height;
-	auto it = _contexts.find(window);
-	if (it != _contexts.end()) {
-		it->second->_framebufferResized = true;
+	if (_platform == nullptr) {
+		return false;
 	}
+
+	const VkExtent2D current = _platform->getFramebufferExtent();
+	if (current.width == 0 || current.height == 0) {
+		return false;
+	}
+	return current.width != _lastFramebufferExtent.width
+		|| current.height != _lastFramebufferExtent.height;
 }
