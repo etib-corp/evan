@@ -5,7 +5,7 @@ if(POLICY CMP0077)
 endif()
 
 project(evan
-    VERSION 2026.4.27
+    VERSION 2026.4.28
     DESCRIPTION "Evan"
     HOMEPAGE_URL "https://etib-corp.github.io/evan"
     LANGUAGES CXX
@@ -24,6 +24,8 @@ include(CTest)
 # 02. Options & configuration
 option(BUILD_FOR_OPENXR "Build with OpenXR support" OFF)
 option(BUILD_FOR_GLFW "Build with GLFW support" OFF)
+option(BUILD_FOR_ANDROID_SURFACE
+    "Build with Android native window surface support" OFF)
 option(BUILD_FOR_ANDROID "Build for Android" OFF)
 option(BUILD_FOR_LINUX "Build for Linux" OFF)
 option(BUILD_FOR_WINDOWS "Build for Windows" OFF)
@@ -72,10 +74,26 @@ endif()
 if(BUILD_FOR_GLFW)
     math(EXPR BACKEND_OPTION_COUNT "${BACKEND_OPTION_COUNT} + 1")
 endif()
+if(BUILD_FOR_ANDROID_SURFACE)
+    math(EXPR BACKEND_OPTION_COUNT "${BACKEND_OPTION_COUNT} + 1")
+endif()
 
 if(NOT _SKIP_PLATFORM_VALIDATION)
     if(NOT BACKEND_OPTION_COUNT EQUAL 1)
-        message(FATAL_ERROR "Invalid backend configuration: enable exactly one backend option (BUILD_FOR_OPENXR or BUILD_FOR_GLFW).")
+        message(FATAL_ERROR "Invalid backend configuration: enable exactly one backend option (BUILD_FOR_OPENXR, BUILD_FOR_GLFW or BUILD_FOR_ANDROID_SURFACE).")
+    endif()
+
+    # Android has no desktop windowing system: it needs a backend that owns an
+    # ANativeWindow. Reject the combinations that would otherwise configure
+    # successfully and then build no platform implementation.
+    if(BUILD_FOR_ANDROID_SURFACE AND NOT BUILD_FOR_ANDROID)
+        message(FATAL_ERROR "Invalid backend configuration: BUILD_FOR_ANDROID_SURFACE requires BUILD_FOR_ANDROID.")
+    endif()
+    if(BUILD_FOR_GLFW AND BUILD_FOR_ANDROID)
+        message(FATAL_ERROR "Invalid platform/backend configuration: BUILD_FOR_GLFW does not support Android; use BUILD_FOR_OPENXR or BUILD_FOR_ANDROID_SURFACE.")
+    endif()
+    if(BUILD_FOR_ANDROID AND NOT BUILD_FOR_OPENXR AND NOT BUILD_FOR_ANDROID_SURFACE)
+        message(FATAL_ERROR "Invalid platform/backend configuration: BUILD_FOR_ANDROID requires BUILD_FOR_OPENXR or BUILD_FOR_ANDROID_SURFACE.")
     endif()
 endif()
 
@@ -285,6 +303,26 @@ if(NOT BUILD_DOCS_ONLY)
             PUBLIC
                 glfw
         )
+    endif()
+
+    # Android native window backend
+    if(BUILD_FOR_ANDROID_SURFACE)
+        message(STATUS "Building with Android native window surface support")
+
+        target_compile_definitions(${PROJECT_NAME}
+            PUBLIC
+                VK_USE_PLATFORM_ANDROID_KHR
+        )
+
+        target_sources(${PROJECT_NAME}
+            PRIVATE
+                ${EVAN_SOURCES_ANDROID_SURFACE}
+        )
+
+        find_library(android-lib android)
+        if(android-lib)
+            target_link_libraries(${PROJECT_NAME} PRIVATE ${android-lib})
+        endif()
     endif()
 
     if(DEV_MODE)

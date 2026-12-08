@@ -94,6 +94,7 @@ working directory. A new example therefore adds no asset.
 | `BUILD_FOR_GLFW` + `BUILD_FOR_MACOS` / `_LINUX` / `_WINDOWS` | `base`, `poc`, `stress`, `debug`* |
 | `BUILD_FOR_OPENXR` + `BUILD_FOR_LINUX` | `xr-linux` |
 | `BUILD_FOR_OPENXR` + `BUILD_FOR_ANDROID` | `xr-android` (forwards to Gradle) |
+| `BUILD_FOR_ANDROID_SURFACE` + `BUILD_FOR_ANDROID` | nothing (the platform has no in-tree example yet) |
 | `BUILD_DOCS_ONLY` | nothing |
 
 \* `debug` is additionally gated on `BUILD_DEBUG_RENDERER` (default `ON`): it

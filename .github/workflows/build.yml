@@ -40,6 +40,10 @@ jobs:
             engine-backend: openxr
             operating-system: android
             runner: ubuntu-latest
+          - name: Android Surface
+            engine-backend: android-surface
+            operating-system: android
+            runner: ubuntu-latest
     steps:
       - name: Checkout the repository
         uses: actions/checkout@v6.0.2
@@ -74,6 +78,7 @@ jobs:
           cmake -B ${{ github.workspace }}/build -S ${{ github.workspace }}
           -DBUILD_FOR_GLFW=${{ matrix.engine-backend == 'glfw' }}
           -DBUILD_FOR_OPENXR=${{ matrix.engine-backend == 'openxr' }}
+          -DBUILD_FOR_ANDROID_SURFACE=${{ matrix.engine-backend == 'android-surface' }}
           -DBUILD_FOR_LINUX=${{ matrix.operating-system == 'linux' }}
           -DBUILD_FOR_MACOS=${{ matrix.operating-system == 'macos' }}
           -DBUILD_FOR_WINDOWS=${{ matrix.operating-system == 'windows' }}

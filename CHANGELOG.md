@@ -5,6 +5,24 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2026.4.28] - 2026-12-08
+
+## [Unreleased]
+
+### Added
+
+- `BUILD_FOR_ANDROID_SURFACE`: an Android native window backend that presents
+  to an `ANativeWindow` with `VK_KHR_android_surface`, alongside the existing
+  OpenXR Android path.
+- `IWindowSurfacePlatform`, `WindowSurfaceBackend` and the
+  `WindowSwapchainContext`/`WindowSwapchainImage` classes shared by the GLFW
+  and Android window backends.
+
+### Fixed
+
+- Configuring `BUILD_FOR_ANDROID` with `BUILD_FOR_GLFW` is now rejected
+  instead of producing a build with no platform implementation.
+
 ## [2026.1.0] - 2026-09-26
 
 ## [2026.1.1] - 2026-10-01

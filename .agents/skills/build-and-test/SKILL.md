@@ -7,7 +7,7 @@ description: Configure, build, test and format evan. Use after any change to hea
 
 evan builds exactly one platform and one backend per build directory. Pick
 the platform of the machine and the GLFW backend unless the task is about
-OpenXR.
+OpenXR or the Android native window backend.
 
 | Host | Platform option |
 | --- | --- |
@@ -26,6 +26,10 @@ ctest --test-dir build --output-on-failure
 - The first configure fetches `utility` from Git and needs network access.
 - The tests are headless: no window, GPU or headset. They run anywhere.
 - Run one group with `ctest --test-dir build -R <Name> --output-on-failure`.
+- A change under `sources/android/` or `headers/evan/android/` is only compiled
+  with `-DBUILD_FOR_ANDROID=ON -DBUILD_FOR_ANDROID_SURFACE=ON` and the NDK
+  CMake toolchain (use a second directory, `build-android`); it builds but is
+  not runnable on the host.
 - A change under `sources/openxr/` or `headers/evan/openxr/` is only compiled
   with `-DBUILD_FOR_OPENXR=ON` (use a second directory, `build-openxr`). Say
   so when that configuration was not built.

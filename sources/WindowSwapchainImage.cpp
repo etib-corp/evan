@@ -2,10 +2,10 @@
 ** ETIB PROJECT, 2026
 ** evan
 ** File description:
-** DesktopSwapchainImage
+** WindowSwapchainImage
 */
 
-#include "evan/glfw/DesktopSwapchainImage.hpp"
+#include "evan/WindowSwapchainImage.hpp"
 
 #include "evan/CheckedCast.hpp"
 
@@ -14,13 +14,13 @@
 
 #include "evan/DeviceContext.hpp"
 
-evan::DesktopSwapchainImage::DesktopSwapchainImage(
-	const DeviceContext &deviceContext, GLFWwindow *window,
+evan::WindowSwapchainImage::WindowSwapchainImage(
+	const DeviceContext &deviceContext, VkExtent2D windowExtent,
 	VkRenderPass renderpass, VkSwapchainKHR oldSwapchain)
 {
-	this->getLogger().info() << "Initializing DesktopSwapchainImage...";
+	this->getLogger().info() << "Initializing WindowSwapchainImage...";
 
-	auto &backend = evan::checkedCast<evan::DesktopBackend>(
+	auto &backend = evan::checkedCast<evan::WindowSurfaceBackend>(
 		*deviceContext.getDeviceBackend());
 
 	// cleanup() releases the swapchain, its image views, framebuffers and the
@@ -30,7 +30,7 @@ evan::DesktopSwapchainImage::DesktopSwapchainImage(
 	_device = backend.getDevice();
 
 	this->getLogger().info()
-		<< "Querying swap chain support details for DesktopSwapchainImage...";
+		<< "Querying swap chain support details for WindowSwapchainImage...";
 	evan::SwapChainSupportDetails swapChainSupport =
 		backend.querySwapChainSupport();
 
@@ -39,7 +39,7 @@ evan::DesktopSwapchainImage::DesktopSwapchainImage(
 	VkPresentModeKHR presentMode =
 		this->chooseSwapPresentMode(swapChainSupport.presentModes);
 	VkExtent2D extent =
-		this->chooseSwapExtent(swapChainSupport.capabilities, window);
+		this->chooseSwapExtent(swapChainSupport.capabilities, windowExtent);
 
 	uint32_t imageCount = swapChainSupport.capabilities.minImageCount + 1;
 	if (swapChainSupport.capabilities.maxImageCount > 0
@@ -118,12 +118,12 @@ evan::DesktopSwapchainImage::DesktopSwapchainImage(
 							 &_swapchain)
 		!= VK_SUCCESS) {
 		this->getLogger().error()
-			<< "Failed to create swap chain for DesktopSwapchainImage!";
+			<< "Failed to create swap chain for WindowSwapchainImage!";
 		return;
 	}
 
 	this->getLogger().info()
-		<< "Swapchain created successfully for DesktopSwapchainImage.";
+		<< "Swapchain created successfully for WindowSwapchainImage.";
 
 	_extent = extent;
 	_format = surfaceFormat.format;
@@ -142,9 +142,9 @@ evan::DesktopSwapchainImage::DesktopSwapchainImage(
 							 colorAttachmentMode);
 }
 
-evan::DesktopSwapchainImage::~DesktopSwapchainImage()
+evan::WindowSwapchainImage::~WindowSwapchainImage()
 {
-	this->getLogger().info() << "Destroying DesktopSwapchainImage...";
+	this->getLogger().info() << "Destroying WindowSwapchainImage...";
 	this->cleanup();
 }
 
@@ -152,7 +152,7 @@ evan::DesktopSwapchainImage::~DesktopSwapchainImage()
 // Public Methods //
 ////////////////////
 
-void evan::DesktopSwapchainImage::destroy(VkDevice device)
+void evan::WindowSwapchainImage::destroy(VkDevice device)
 {
 	// The constructor captures the device; the caller's handle is only a
 	// fallback for an image that was built without one.
@@ -166,18 +166,18 @@ void evan::DesktopSwapchainImage::destroy(VkDevice device)
 // Private Methods //
 /////////////////////
 
-void evan::DesktopSwapchainImage::cleanup()
+void evan::WindowSwapchainImage::cleanup()
 {
 	this->getLogger().info()
 		<< "Destroying swapchain image and releasing associated resources for "
-		   "DesktopSwapchainImage...";
+		   "WindowSwapchainImage...";
 
 	if (_device == VK_NULL_HANDLE) {
 		return;
 	}
 
 	this->getLogger().info()
-		<< "Destroying framebuffers for DesktopSwapchainImage...";
+		<< "Destroying framebuffers for WindowSwapchainImage...";
 	for (auto framebuffer: _framebuffers) {
 		if (framebuffer != VK_NULL_HANDLE) {
 			vkDestroyFramebuffer(_device, framebuffer, nullptr);
@@ -186,7 +186,7 @@ void evan::DesktopSwapchainImage::cleanup()
 	_framebuffers.clear();
 
 	this->getLogger().info()
-		<< "Destroying image views for DesktopSwapchainImage...";
+		<< "Destroying image views for WindowSwapchainImage...";
 	for (auto imageView: _imageViews) {
 		if (imageView != VK_NULL_HANDLE) {
 			vkDestroyImageView(_device, imageView, nullptr);
@@ -195,14 +195,14 @@ void evan::DesktopSwapchainImage::cleanup()
 	_imageViews.clear();
 
 	this->getLogger().info()
-		<< "Destroying swapchain for DesktopSwapchainImage...";
+		<< "Destroying swapchain for WindowSwapchainImage...";
 	if (_swapchain != VK_NULL_HANDLE) {
 		vkDestroySwapchainKHR(_device, _swapchain, nullptr);
 		_swapchain = VK_NULL_HANDLE;
 	}
 
 	this->getLogger().info()
-		<< "Destroying color resources for DesktopSwapchainImage...";
+		<< "Destroying color resources for WindowSwapchainImage...";
 	if (_colorView != VK_NULL_HANDLE) {
 		vkDestroyImageView(_device, _colorView, nullptr);
 		_colorView = VK_NULL_HANDLE;
@@ -217,7 +217,7 @@ void evan::DesktopSwapchainImage::cleanup()
 	}
 
 	this->getLogger().info()
-		<< "Destroying depth resources for DesktopSwapchainImage...";
+		<< "Destroying depth resources for WindowSwapchainImage...";
 	if (_depthView != VK_NULL_HANDLE) {
 		vkDestroyImageView(_device, _depthView, nullptr);
 		_depthView = VK_NULL_HANDLE;
@@ -236,7 +236,7 @@ void evan::DesktopSwapchainImage::cleanup()
 	_device = VK_NULL_HANDLE;
 }
 
-void evan::DesktopSwapchainImage::fillPresentInfo(
+void evan::WindowSwapchainImage::fillPresentInfo(
 	VkPresentInfoKHR &presentInfo) const
 {
 	presentInfo.swapchainCount = 1;
@@ -247,11 +247,11 @@ void evan::DesktopSwapchainImage::fillPresentInfo(
 // Private Methods //
 /////////////////////
 
-VkSurfaceFormatKHR evan::DesktopSwapchainImage::chooseSwapSurfaceFormat(
+VkSurfaceFormatKHR evan::WindowSwapchainImage::chooseSwapSurfaceFormat(
 	const std::vector<VkSurfaceFormatKHR> &availableFormats)
 {
 	this->getLogger().info()
-		<< "Choosing swap surface format for DesktopSwapchainImage...";
+		<< "Choosing swap surface format for WindowSwapchainImage...";
 	constexpr VkFormat kPreferredSwapchainFormats[] = {
 		VK_FORMAT_R8G8B8A8_SRGB, VK_FORMAT_R8G8B8A8_UNORM,
 		VK_FORMAT_B8G8R8A8_SRGB, VK_FORMAT_B8G8R8A8_UNORM
@@ -275,11 +275,11 @@ VkSurfaceFormatKHR evan::DesktopSwapchainImage::chooseSwapSurfaceFormat(
 	return availableFormats[0];
 }
 
-VkPresentModeKHR evan::DesktopSwapchainImage::chooseSwapPresentMode(
+VkPresentModeKHR evan::WindowSwapchainImage::chooseSwapPresentMode(
 	const std::vector<VkPresentModeKHR> &availablePresentModes)
 {
 	this->getLogger().info()
-		<< "Choosing swap present mode for DesktopSwapchainImage...";
+		<< "Choosing swap present mode for WindowSwapchainImage...";
 
 	const auto supports = [&availablePresentModes](VkPresentModeKHR mode) {
 		return std::find(availablePresentModes.begin(),
@@ -327,13 +327,11 @@ VkPresentModeKHR evan::DesktopSwapchainImage::chooseSwapPresentMode(
 	return selectFifo();
 }
 
-VkExtent2D evan::DesktopSwapchainImage::chooseSwapExtent(
-	const VkSurfaceCapabilitiesKHR &capabilities, GLFWwindow *window)
+VkExtent2D evan::WindowSwapchainImage::chooseSwapExtent(
+	const VkSurfaceCapabilitiesKHR &capabilities, VkExtent2D windowExtent)
 {
 	this->getLogger().info()
-		<< "Choosing swap extent for DesktopSwapchainImage...";
-	int width  = 0;
-	int height = 0;
+		<< "Choosing swap extent for WindowSwapchainImage...";
 
 	if (capabilities.currentExtent.width
 		!= (std::numeric_limits<uint32_t>::max)()) {
@@ -344,14 +342,12 @@ VkExtent2D evan::DesktopSwapchainImage::chooseSwapExtent(
 		return capabilities.currentExtent;
 	}
 
-	this->getLogger().info() << "Current extent is undefined. Querying "
-								"framebuffer size from GLFW window...";
-	glfwGetFramebufferSize(window, &width, &height);
+	this->getLogger().info() << "Current extent is undefined. Using the "
+								"window framebuffer extent...";
 
-	VkExtent2D actualExtent = { static_cast<uint32_t>(width),
-								static_cast<uint32_t>(height) };
+	VkExtent2D actualExtent = windowExtent;
 
-	this->getLogger().info() << "Queried framebuffer size: ("
+	this->getLogger().info() << "Using framebuffer size: ("
 			+ std::to_string(actualExtent.width) + ", "
 			+ std::to_string(actualExtent.height)
 			+ "). Clamping to allowed extent range defined by surface "
