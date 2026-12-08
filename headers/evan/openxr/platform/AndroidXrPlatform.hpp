@@ -174,20 +174,19 @@ namespace evan
 		 */
 		AndroidAppState _appState = {};
 
-		protected:
 		/**
 		 * @brief Get the cache root directory of the Android application.
 		 *
 		 * Android applications may only write inside the directories the
 		 * system gave them, so this method asks the Java activity for its
 		 * cache directory (`Context.getCacheDir()`) through the Java VM stored
-		 * in the platform data. This is where the Vulkan pipeline cache blob
-		 * is persisted, so compiled pipelines are reused across launches.
+		 * in the platform data. Applications use it as the writable root of
+		 * the `SystemIO` they hand to the engine.
 		 *
 		 * @return The absolute path of the application cache directory, or an
-		 * empty path when it cannot be resolved (which disables persistence).
+		 * empty path when it cannot be resolved.
 		 */
-		std::filesystem::path getDefaultCacheRoot() const override;
+		[[nodiscard]] std::filesystem::path getCacheRoot() const override;
 
 		private:
 #ifdef __ANDROID__

@@ -74,12 +74,11 @@ namespace evan
 		 */
 		VkSurfaceKHR createSurface(VkInstance instance) const override;
 
-		protected:
 		/**
 		 * @brief Get the Windows cache root directory.
 		 *
 		 * @return `%LOCALAPPDATA%`, or an empty path when it is not set.
 		 */
-		std::filesystem::path getDefaultCacheRoot() const override;
+		[[nodiscard]] std::filesystem::path getCacheRoot() const override;
 	};
 }	 // namespace evan

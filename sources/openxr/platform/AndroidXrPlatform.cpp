@@ -207,11 +207,7 @@ const XrBaseInStructure *evan::AndroidXrPlatform::getInstanceCreateInfo() const
 #endif
 }
 
-///////////////////////
-// Protected Methods //
-///////////////////////
-
-std::filesystem::path evan::AndroidXrPlatform::getDefaultCacheRoot() const
+std::filesystem::path evan::AndroidXrPlatform::getCacheRoot() const
 {
 #ifdef __ANDROID__
 	return getAndroidCacheDirectory(_platformData.applicationVM,

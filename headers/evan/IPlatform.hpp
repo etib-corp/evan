@@ -86,31 +86,17 @@ namespace evan
 		 * `~/Library/Caches` on macOS, `XDG_CACHE_HOME` or `~/.cache` on
 		 * Linux, `%LOCALAPPDATA%` on Windows, and the application cache
 		 * directory on Android. Applications use it to configure the writable
-		 * root of the `SystemIO` they hand to the engine, and it is the last
-		 * fallback of the pipeline cache path resolution.
+		 * root of the `SystemIO` they hand to the engine.
+		 *
+		 * Platforms without a writable cache location keep this default.
 		 *
 		 * @return The cache root directory, or an empty path when the platform
 		 * has no writable cache location.
 		 */
 		[[nodiscard]] virtual std::filesystem::path getCacheRoot() const
 		{
-			return this->getDefaultCacheRoot();
+			return {};
 		}
-
-		/**
-		 * @brief Get the path where the Vulkan pipeline cache is persisted.
-		 *
-		 * Kept for source compatibility: the engine no longer calls this
-		 * method. It now resolves the path from the resource provider, with
-		 * the platform cache root as the fallback, through
-		 * `evan::resolvePipelineCachePath`. This method delegates to that
-		 * resolver with the platform cache root, so it still honors
-		 * `EVAN_PIPELINE_CACHE_DIR` and `EVAN_PIPELINE_CACHE_DISABLE`.
-		 *
-		 * @return The path of the pipeline cache blob, or an empty path to
-		 * disable persistence.
-		 */
-		virtual std::filesystem::path getPipelineCachePath() const;
 
 		/**
 		 * @brief Check if the platform should close.
@@ -211,23 +197,6 @@ namespace evan
 		}
 
 		protected:
-		/**
-		 * @brief Get the platform-specific cache root directory.
-		 *
-		 * This is the directory the application may write user data to, and
-		 * what getCacheRoot() returns. It is where the pipeline cache blob is
-		 * stored when neither an environment override nor the provider
-		 * writable root is available.
-		 *
-		 * Every concrete platform implements this method, because only the
-		 * platform knows which directory it is allowed to write to. Returning
-		 * an empty path disables persistence.
-		 *
-		 * @return The cache root directory, or an empty path when the platform
-		 * has no writable cache location.
-		 */
-		virtual std::filesystem::path getDefaultCacheRoot() const = 0;
-
 		/**
 		 * @brief Sticky error recorded by the platform while polling events.
 		 */
