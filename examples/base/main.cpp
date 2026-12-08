@@ -98,8 +98,8 @@ namespace
 
 int main(void)
 {
-	auto resources = evan::examples::createResources();
 	auto platform  = evan::examples::createPlatform({ "evan base", 800, 600 });
+	auto resources = evan::examples::createResources(*platform);
 
 	evan::Engine engine(resources.ressourceProvider, platform);
 

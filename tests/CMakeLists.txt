@@ -21,6 +21,7 @@ set(TEST_SOURCES
     sources/test_frustum.cpp
     sources/test_geometry_cache.cpp
     sources/test_memory_type.cpp
+    sources/test_movement_event.cpp
     sources/test_pipeline_cache.cpp
     sources/test_shader_instancing.cpp
     sources/test_render_settings.cpp

@@ -27,9 +27,10 @@
 
 namespace evan::examples
 {
-	Resources createResources(void)
+	Resources createResources(const evan::IPlatform &platform)
 	{
-		auto systemIO = std::make_shared<utility::DefaultSystemIO>();
+		auto systemIO =
+			std::make_shared<utility::DefaultSystemIO>(platform.getCacheRoot());
 		auto ressourceProvider =
 			std::make_shared<utility::RessourceProvider>(*systemIO);
 

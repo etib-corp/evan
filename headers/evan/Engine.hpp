@@ -13,6 +13,7 @@
 #include "evan/Version.hpp"
 
 #include "evan/DeviceContext.hpp"
+#include "evan/MovementEvent.hpp"
 #include "evan/RenderSettings.hpp"
 #include "evan/RenderTarget.hpp"
 #include "evan/Renderer.hpp"
@@ -812,10 +813,9 @@ namespace evan
 		/**
 		 * @brief Handles viewport input for camera movement and rotation.
 		 *
-		 * This method processes keyboard and mouse events to control the view:
-		 * - WASD/Arrow keys for movement
+		 * This method processes movement and mouse events to control the view:
+		 * - MovementEvent for WASD/Arrow/QE movement
 		 * - Right mouse button + drag for rotation
-		 * - Q/E for up/down movement
 		 *
 		 * @param events Vector of events to process.
 		 */
@@ -823,8 +823,8 @@ namespace evan
 			const std::vector<std::shared_ptr<utility::event::Event>> &events);
 
 		/**
-		 * @brief Processes keyboard events for camera movement.
-		 * @param keyboardEvent The keyboard event to process.
+		 * @brief Applies a continuous movement axis to the camera.
+		 * @param movementEvent The movement event to process.
 		 * @param orientation Current camera orientation (used for movement
 		 * direction).
 		 * @param position Current camera position (modified in place).
@@ -832,8 +832,8 @@ namespace evan
 		 * @param deltaTime Time elapsed since the last frame (used for smooth
 		 * movement).
 		 */
-		void handleKeyboardMovement(
-			const std::shared_ptr<utility::event::KeyboardEvent> &keyboardEvent,
+		void handleMovement(
+			const std::shared_ptr<evan::MovementEvent> &movementEvent,
 			const utility::graphic::OrientationF &orientation,
 			utility::graphic::PositionF &position, float movementSpeed,
 			float deltaTime);

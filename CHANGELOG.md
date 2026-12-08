@@ -93,6 +93,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [2026.4.24] - 2026-12-06
 
+## [2026.4.25] - 2026-12-07
+
+## [2026.4.26] - 2026-12-08
+
+## [2026.4.27] - 2026-12-08
+
 ## [Unreleased]
 
 ### Added
@@ -273,6 +279,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Desktop continuous movement no longer fakes `KeyboardEvent`s for held
+  WASD/QE/arrow keys (issue #222). Those synthetic key-downs carried no
+  modifiers, so the next frame after `Shift`+arrow replaced the real key
+  event and collapsed the text selection in UI consumers. The platform now
+  publishes a dedicated `evan::MovementEvent`, the engine consumes it for
+  camera movement, and keyboard events keep the real modifiers. The stream
+  still contains native keys; movement events are not handed to the
+  application's event callback.
 - `GPUMaterial::update()` freed its descriptor sets three times in a row:
   once unguarded before the new textures were built, once through the guarded
   `freeDescriptorSets()` (a no-op by then), and once unguarded afterwards.

@@ -942,10 +942,10 @@ int main(int argc, char **argv)
 		return EXIT_FAILURE;
 	}
 
-	auto resources = evan::examples::createResources();
-	auto platform  = evan::examples::createPlatform(
-		 { "evan stress", static_cast<std::uint32_t>(configuration.width),
-		   static_cast<std::uint32_t>(configuration.height) });
+	auto platform = evan::examples::createPlatform(
+		{ "evan stress", static_cast<std::uint32_t>(configuration.width),
+		  static_cast<std::uint32_t>(configuration.height) });
+	auto resources = evan::examples::createResources(*platform);
 
 	if (configuration.verbose) {
 		std::cerr << "stress: meshes=" << configuration.meshes

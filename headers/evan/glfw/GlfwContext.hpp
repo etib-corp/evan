@@ -22,6 +22,11 @@ namespace evan::glfw
 	 *
 	 * The type is copyable and movable; copies share the same underlying
 	 * reference count (backed by std::shared_ptr).
+	 *
+	 * On macOS the guard points GLFW at the Vulkan loader this library is
+	 * linked against before calling `glfwInit()`, so a loader that lives
+	 * outside dyld's search path (for example a Homebrew installation) is
+	 * still found when GLFW creates the window surface.
 	 */
 	class GlfwContext
 	{

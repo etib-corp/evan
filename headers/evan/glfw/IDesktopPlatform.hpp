@@ -8,6 +8,8 @@
 #pragma once
 
 #include "evan/IWindowSurfacePlatform.hpp"
+#include "evan/IPlatform.hpp"
+#include "evan/MovementEvent.hpp"
 #include "evan/glfw/DesktopBackend.hpp"
 #include "evan/glfw/DesktopSwapchainContext.hpp"
 #include "evan/glfw/GlfwContext.hpp"
@@ -196,17 +198,17 @@ namespace evan
 			convertCursorPosition(double xPos, double yPos) const;
 
 		/**
-		 * @brief Get the current state of movement keys.
+		 * @brief Poll held movement keys as a continuous movement axis.
 		 *
-		 * Polls the current state of movement keys (WASD, QE, arrows) and
-		 * returns keyboard events for keys that are currently pressed.
-		 * This enables continuous movement while holding keys.
+		 * Reads the currently held movement keys (WASD, QE, arrows) and builds
+		 * one MovementEvent. Movement is published separately from keyboard
+		 * events so UI consumers never receive a synthetic key press without
+		 * the modifiers that were actually held.
 		 *
-		 * @return Vector of keyboard events for currently pressed movement
-		 * keys.
+		 * @return The movement requested this frame, or nullptr when no
+		 * movement key is held.
 		 */
-		std::vector<std::shared_ptr<utility::event::KeyboardEvent>>
-			getPressedMovementKeys() const;
+		std::shared_ptr<evan::MovementEvent> getMovementEvent() const;
 
 		/**
 		 * @brief Currently active GLFW window for the Desktop platform.

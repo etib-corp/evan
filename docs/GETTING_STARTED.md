@@ -3,6 +3,10 @@
 This tutorial walks you from an empty project to a working Evan setup. It
 assumes you have already [built the library](../README.md#building).
 
+> **macOS:** the Vulkan SDK can be replaced with the Homebrew Vulkan loader and
+> MoltenVK. See [macOS (Homebrew)](../README.md#macos-homebrew) for the install
+> and configure commands.
+
 ## 1. Select a backend and platform
 
 Evan requires exactly one backend (`BUILD_FOR_OPENXR`, `BUILD_FOR_GLFW` or

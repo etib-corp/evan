@@ -99,15 +99,19 @@ Rules that follow from it:
 | --- | --- |
 | `PlatformOptions { title, width, height }` | window requested on desktop; ignored by XR platforms, which own their display |
 | `Resources { systemIO, ressourceProvider }` | owns the system IO **and** the provider |
-| `createResources()` | builds both, ready for `evan::Engine` |
+| `createResources(const evan::IPlatform &platform)` | builds both, using the platform cache root as the IO writable root |
 | `createPlatform(const PlatformOptions &)` | the platform of the current build |
 | `runMainLoop(engine, platform, maxFrames = 0)` | the canonical loop; `maxFrames == 0` runs until the platform closes |
 
-Two details are contractual:
+Three details are contractual:
 
 - **`Resources` owns the IO.** `utility::RessourceProvider` keeps a reference to
   the `SystemIO`, so the IO must outlive the provider. Returning both in one
   struct is what makes that impossible to get wrong in an example.
+- **The platform is created first.** `createResources` asks the platform for
+  its cache root, which becomes the IO writable root the engine persists the
+  pipeline cache under, so examples call `createPlatform` before
+  `createResources`.
 - **`createPlatform` is selected once, in CMake.** `examples/common/CMakeLists.txt`
   adds exactly one of `sources/glfw/*Platform.cpp` or
   `sources/openxr/LinuxPlatform.cpp`, from `BUILD_FOR_GLFW`/`BUILD_FOR_OPENXR`
@@ -220,8 +224,8 @@ Scripts and documents updated with the rename: `scripts/run-poc.sh`,
 
    int main(void)
    {
-       auto resources = evan::examples::createResources();
        auto platform = evan::examples::createPlatform({ "evan <name>", 800, 600 });
+       auto resources = evan::examples::createResources(*platform);
 
        evan::Engine engine(resources.ressourceProvider, platform);
 

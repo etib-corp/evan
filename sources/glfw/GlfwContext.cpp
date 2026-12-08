@@ -23,6 +23,17 @@ namespace
 	struct GlfwState {
 		GlfwState()
 		{
+#if defined(__APPLE__)
+			// On macOS GLFW resolves the Vulkan loader with
+			// dlopen("libvulkan.1.dylib"), which only succeeds when the loader
+			// directory is on the dyld search path. Loaders installed outside
+			// that path (for example Homebrew's vulkan-loader) are therefore
+			// not found and glfwCreateWindowSurface fails. Hand GLFW the
+			// vkGetInstanceProcAddr symbol this library is already linked
+			// against so it uses that loader instead. This must happen before
+			// glfwInit(), which snapshots the hint.
+			glfwInitVulkanLoader(vkGetInstanceProcAddr);
+#endif
 			if (!glfwInit()) {
 				throw std::runtime_error("Failed to initialize GLFW");
 			}

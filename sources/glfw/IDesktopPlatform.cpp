@@ -79,12 +79,13 @@ std::vector<std::shared_ptr<utility::event::Event>>
 
 	std::vector<std::shared_ptr<utility::event::Event>> events;
 
-	// Poll current key states for continuous movement
+	// Held movement keys become a continuous movement event, not synthetic
+	// KeyboardEvents: a fake key press without the real modifiers would
+	// collapse a Shift+arrow text selection in UI consumers.
 	this->getLogger().info()
 		<< "Polling keyboard state for continuous movement...";
-	auto pressedKeys = getPressedMovementKeys();
-	for (auto &keyEvent: pressedKeys) {
-		events.push_back(std::move(keyEvent));
+	if (auto movementEvent = getMovementEvent()) {
+		events.push_back(std::move(movementEvent));
 	}
 
 	this->getLogger().info()
@@ -280,23 +281,33 @@ utility::event::MouseMotionEvent::MousePosition
 	};
 }
 
-std::vector<std::shared_ptr<utility::event::KeyboardEvent>>
-	evan::IDesktopPlatform::getPressedMovementKeys() const
+std::shared_ptr<evan::MovementEvent>
+	evan::IDesktopPlatform::getMovementEvent() const
 {
-	std::vector<std::shared_ptr<utility::event::KeyboardEvent>> events;
-	const int movementKeys[] = { GLFW_KEY_W,	GLFW_KEY_S,	   GLFW_KEY_A,
-								 GLFW_KEY_D,	GLFW_KEY_Q,	   GLFW_KEY_E,
-								 GLFW_KEY_UP,	GLFW_KEY_DOWN, GLFW_KEY_LEFT,
-								 GLFW_KEY_RIGHT };
+	const auto isPressed = [this](int key) {
+		return glfwGetKey(_window, key) == GLFW_PRESS;
+	};
 
-	for (int key: movementKeys) {
-		if (glfwGetKey(_window, key) == GLFW_PRESS) {
-			auto event = std::make_shared<utility::event::KeyboardEvent>();
-			event->setKeycode(convertGlfwKeyToKeyCode(key));
-			event->setIsDownEvent(true);
-			events.push_back(std::move(event));
-		}
-	}
+	float forward = 0.0f;
+	float right	  = 0.0f;
+	float up	  = 0.0f;
 
-	return events;
+	if (isPressed(GLFW_KEY_W) || isPressed(GLFW_KEY_UP))
+		forward += 1.0f;
+	if (isPressed(GLFW_KEY_S) || isPressed(GLFW_KEY_DOWN))
+		forward -= 1.0f;
+	if (isPressed(GLFW_KEY_D) || isPressed(GLFW_KEY_RIGHT))
+		right += 1.0f;
+	if (isPressed(GLFW_KEY_A) || isPressed(GLFW_KEY_LEFT))
+		right -= 1.0f;
+	if (isPressed(GLFW_KEY_E))
+		up += 1.0f;
+	if (isPressed(GLFW_KEY_Q))
+		up -= 1.0f;
+
+	auto event = std::make_shared<evan::MovementEvent>();
+	event->setForward(forward).setRight(right).setUp(up);
+	if (event->isNeutral())
+		return nullptr;
+	return event;
 }

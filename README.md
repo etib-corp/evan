@@ -40,9 +40,11 @@ cmake --build build
 
 - CMake 3.10+
 - A C++20 compiler
-- The Vulkan SDK (download from [LunarG](https://vulkan.lunarg.com/sdk/home))
 - The Android NDK, configured through its CMake toolchain file (only for
   `BUILD_FOR_ANDROID`)
+- The Vulkan SDK (download from [LunarG](https://vulkan.lunarg.com/sdk/home)),
+  or the Homebrew Vulkan loader and MoltenVK on macOS (see
+  [macOS (Homebrew)](#macos-homebrew))
 - Doxygen + Graphviz (only for `-DBUILD_DOCS=ON`)
 
 Evan fetches its dependencies (Utility, GLM, STB) via CMake `FetchContent`.
@@ -85,6 +87,43 @@ Optional options:
   [Testing & Coverage](docs/TESTING.md) for coverage reports.
 - `-DBUILD_DOCS=ON` — build Doxygen documentation.
 - `-DBUILD_BENCHMARKS=ON` — build the benchmark harness.
+
+### macOS (Homebrew)
+
+The Vulkan SDK is optional on macOS: the Homebrew Vulkan loader and MoltenVK
+provide the headers, loader, and ICD. GLFW is fetched by CMake, so it does not
+need to be installed separately.
+
+```sh
+brew install cmake vulkan-headers vulkan-loader molten-vk
+```
+
+Select the macOS platform and, if CMake was not installed by Homebrew, point
+it at the Homebrew prefix so `find_package(Vulkan)` can locate the headers and
+loader:
+
+```sh
+cmake -S . -B build \
+  -DBUILD_FOR_GLFW=ON \
+  -DBUILD_FOR_MACOS=ON \
+  -DBUILD_TESTING=ON \
+  -DCMAKE_PREFIX_PATH="$(brew --prefix)"
+cmake --build build
+ctest --test-dir build --output-on-failure
+```
+
+The Homebrew loader searches `$(brew --prefix)/etc/vulkan/icd.d`, where the
+`molten-vk` formula installs its driver manifest, so no extra configuration is
+normally needed. If another loader or ICD takes precedence, select the
+Homebrew driver explicitly:
+
+```sh
+export VK_DRIVER_FILES="$(brew --prefix molten-vk)/etc/vulkan/icd.d/MoltenVK_icd.json"
+```
+
+Evan passes the linked `vkGetInstanceProcAddr` to GLFW before `glfwInit()`, so
+the examples run without pointing `DYLD_LIBRARY_PATH` at the Homebrew loader
+directory.
 
 ## Consuming as a dependency
 
