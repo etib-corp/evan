@@ -314,6 +314,24 @@ if(NOT BUILD_DOCS_ONLY)
                 VK_USE_PLATFORM_ANDROID_KHR
         )
 
+        # android_native_app_glue ships with the NDK. Only its headers are
+        # added here: the application provides android_main() and links the
+        # glue itself, so compiling it into evan would duplicate
+        # ANativeActivity_onCreate.
+        if(CMAKE_ANDROID_NDK)
+            set(_NATIVE_APP_GLUE_DIR
+                "${CMAKE_ANDROID_NDK}/sources/android/native_app_glue")
+        elseif(ANDROID_NDK)
+            set(_NATIVE_APP_GLUE_DIR
+                "${ANDROID_NDK}/sources/android/native_app_glue")
+        endif()
+        if(_NATIVE_APP_GLUE_DIR)
+            target_include_directories(${PROJECT_NAME}
+                PRIVATE
+                    ${_NATIVE_APP_GLUE_DIR}
+            )
+        endif()
+
         target_sources(${PROJECT_NAME}
             PRIVATE
                 ${EVAN_SOURCES_ANDROID_SURFACE}
