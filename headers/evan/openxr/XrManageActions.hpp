@@ -15,6 +15,7 @@
 #include "evan/openxr/actions/XrManageThumbStickActions.hpp"
 
 #include <memory>
+#include <string>
 
 namespace evan
 {
@@ -76,6 +77,9 @@ namespace evan
 		 * which can be used by the application to respond to user input. The
 		 * events may include information about hand positions, button presses,
 		 * and thumb stick movements detected by the OpenXR runtime.
+		 *
+		 * The active interaction profile of each hand is also reported on
+		 * change, since a suggested profile may not be the active one.
 		 *
 		 * @param deviceBackend Reference to the XrDeviceBackend instance that
 		 * manages the OpenXR device and session.
@@ -151,17 +155,44 @@ namespace evan
 		/**
 		 * @brief Binds all action sets to the device backend.
 		 *
-		 * This method binds the created action sets and their associated
-		 * actions to the OpenXR device backend, allowing the application to
-		 * receive input events from the XR runtime. It ensures that all action
-		 * sets are properly registered with the device backend so that input
-		 * events can be correctly routed to the appropriate handlers for hand
-		 * tracking, button input, and thumb stick input.
+		 * This method suggests the action bindings for every candidate
+		 * interaction profile configured on the device backend. Suggesting
+		 * bindings only informs the runtime which actions an application
+		 * understands for a profile, so every candidate is suggested; the
+		 * runtime decides which profile is actually active. The active profile
+		 * is reported per hand by reportActiveInteractionProfiles().
 		 *
 		 * @param deviceBackend Reference to the XrDeviceBackend instance that
 		 * manages the OpenXR device and session, used for binding action sets
 		 * with the runtime.
 		 */
 		void bindActionSets(XrDeviceBackend &deviceBackend);
+
+		/**
+		 * @brief Reports the active interaction profile of each hand.
+		 *
+		 * Queries the runtime for the profile currently active on the left and
+		 * right hand and logs it when it changes. A suggested profile is not
+		 * necessarily the active one, so this is the only reliable source of
+		 * truth for which controller is in use.
+		 *
+		 * @param deviceBackend Reference to the XrDeviceBackend instance that
+		 * manages the OpenXR device and session.
+		 */
+		void reportActiveInteractionProfiles(XrDeviceBackend &deviceBackend);
+
+		/**
+		 * @brief Last active interaction profile reported for the left hand.
+		 *
+		 * Empty while the runtime has not reported a profile yet.
+		 */
+		std::string _leftHandActiveProfile;
+
+		/**
+		 * @brief Last active interaction profile reported for the right hand.
+		 *
+		 * Empty while the runtime has not reported a profile yet.
+		 */
+		std::string _rightHandActiveProfile;
 	};
 }	 // namespace evan

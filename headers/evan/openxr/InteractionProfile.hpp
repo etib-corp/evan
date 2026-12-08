@@ -119,9 +119,11 @@ namespace evan
 		/**
 		 * @brief Retrieves the default interaction profile candidates.
 		 *
-		 * Profiles are listed in preference order. The first candidate reported
-		 * as supported by the active runtime should be used to suggest action
-		 * bindings.
+		 * Bindings should be suggested for every candidate profile. Suggesting
+		 * a profile only tells the runtime which actions are understood for
+		 * it; it does not make the profile active and does not tell which
+		 * profile is active. Only getCurrentInteractionProfilePath() reports
+		 * the active profile.
 		 *
 		 * @return A const reference to the default candidate profile list.
 		 */

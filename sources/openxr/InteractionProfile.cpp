@@ -154,9 +154,10 @@ const std::vector<std::string> &
 	evan::InteractionProfile::getDefaultProfileCandidates()
 {
 	static const std::vector<std::string> candidates {
+		"/interaction_profiles/meta/touch_controller_plus",
 		"/interaction_profiles/oculus/touch_controller",
-		"/interaction_profiles/microsoft/mixed_reality/motion_controller",
-		"/interaction_profiles/hp/mixed_reality/motion_controller",
+		"/interaction_profiles/microsoft/motion_controller",
+		"/interaction_profiles/hp/mixed_reality/controller",
 		"/interaction_profiles/valve/index_controller",
 		"/interaction_profiles/khr/simple_controller",
 	};
