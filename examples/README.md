@@ -9,14 +9,11 @@ examples/
 ├── common/      shared support: platform bootstrap, main loop, assets
 ├── base/        one cube, the smallest complete application
 ├── debug/       optional DebugRenderer walkthrough
-├── poc/         P3 proof-of-concept workload (docs/DESIGN_P3_OPTIMIZATIONS.md)
+├── poc/         P3 proof-of-concept workload (docs/PERFORMANCE_AUDIT_EVAN.md)
 ├── stress/      stress harness (docs/STRESS_TESTING.md)
 ├── xr-linux/    minimal OpenXR application on a Linux desktop
 └── xr-android/  full OpenXR Android application (Gradle/NDK)
 ```
-
-`docs/DESIGN_EXAMPLES.md` explains why the layout looks like this and what an
-example may depend on.
 
 The samples that call `runMainLoop()` (`base`, `poc`, `xr-linux`) also drive
 the optional `evan::DebugRenderer` when it is built: the shared loop owns it,
@@ -50,6 +47,106 @@ build/examples/stress/stress
 
 `debug` is only configured when `BUILD_DEBUG_RENDERER` is on (the default).
 
+## Layout and support contract
+
+A build enables exactly one platform and exactly one backend. The examples
+express that difference **once**, in `examples/common/`, instead of once per
+`(example, platform)` pair: an example directory contains only `CMakeLists.txt`
+and `main.cpp` — no `#if`, no platform header, no assets — and the platform
+header and the assets live in `common/`. `common/` is support code, not an
+example: nothing there is run directly and none of it is installed.
+
+`headers/evan_examples/Platform.hpp` is the only interface an example sees:
+
+| Symbol | Purpose |
+| ------ | ------- |
+| `PlatformOptions { title, width, height }` | window requested on desktop; ignored by XR platforms, which own their display |
+| `Resources { systemIO, ressourceProvider }` | owns the system IO **and** the provider |
+| `createResources(const evan::IPlatform &platform)` | builds both, using the platform cache root as the IO writable root |
+| `createPlatform(const PlatformOptions &)` | the platform of the current build |
+| `runMainLoop(engine, platform, maxFrames = 0)` | the canonical loop; `maxFrames == 0` runs until the platform closes |
+
+Three rules are contractual:
+
+- **`Resources` owns the IO.** `utility::RessourceProvider` keeps a reference to
+  the `SystemIO`, so the IO must outlive the provider. Returning both in one
+  struct is what makes that impossible to get wrong in an example.
+- **The platform is created first.** `createResources` asks the platform for its
+  cache root, which becomes the IO writable root the engine persists the
+  pipeline cache under, so `createPlatform` comes before `createResources`.
+- **`createPlatform` is selected once, in CMake.**
+  `examples/common/CMakeLists.txt` adds exactly one of
+  `sources/glfw/*Platform.cpp` or `sources/openxr/LinuxPlatform.cpp`, from
+  `BUILD_FOR_GLFW`/`BUILD_FOR_OPENXR` and
+  `BUILD_FOR_{MACOS,LINUX,WINDOWS}`. An unsupported combination is a
+  configure-time error, not a compile-time surprise.
+
+The asset tree (`shaders/`, their GLSL sources, the committed SPIR-V and
+`textures/default_texture.png`) exists once under `examples/common/assets/`;
+`evan_add_example_assets(target)` copies it next to the executable after each
+link, because the engine resolves `shaders/…` and `textures/…` relative to the
+working directory. A new example therefore adds no asset.
+
+## Build matrix
+
+| Configure (`BUILD_EXAMPLES=ON`) | Targets |
+| ------------------------------- | ------- |
+| `BUILD_FOR_GLFW` + `BUILD_FOR_MACOS` / `_LINUX` / `_WINDOWS` | `base`, `poc`, `stress`, `debug`* |
+| `BUILD_FOR_OPENXR` + `BUILD_FOR_LINUX` | `xr-linux` |
+| `BUILD_FOR_OPENXR` + `BUILD_FOR_ANDROID` | `xr-android` (forwards to Gradle) |
+| `BUILD_DOCS_ONLY` | nothing |
+
+\* `debug` is additionally gated on `BUILD_DEBUG_RENDERER` (default `ON`): it
+includes `DebugRenderer.hpp` without a guard, which rejects builds where the
+module is absent. The desktop scenarios are gated on `BUILD_FOR_GLFW` because
+`stress` takes desktop-only arguments and `poc`/`base` are desktop scenes; XR
+content belongs in the XR examples.
+
+## Adding an example
+
+1. Create `examples/<name>/CMakeLists.txt`:
+
+   ```cmake
+   add_executable(<name>
+       main.cpp
+   )
+
+   target_link_libraries(<name> PRIVATE
+       evan-examples
+   )
+
+   evan_add_example_assets(<name>)
+   ```
+
+2. Write `examples/<name>/main.cpp`:
+
+   ```cpp
+   #include <evan_examples/Platform.hpp>
+
+   #include <evan/Engine.hpp>
+
+   int main(void)
+   {
+       auto platform = evan::examples::createPlatform({ "evan <name>", 800, 600 });
+       auto resources = evan::examples::createResources(*platform);
+
+       evan::Engine engine(resources.ressourceProvider, platform);
+
+       // …build the scene, call engine.createObject(...)…
+
+       evan::examples::runMainLoop(engine, *platform);
+       return 0;
+   }
+   ```
+
+3. Add `add_subdirectory(<name>)` to the right block of
+   `examples/CMakeLists.txt` (desktop block, or a backend-guarded block).
+4. Document it in this README.
+
+No platform header, no `#if`, no asset copy. The directory name is the target
+and executable name: `build/examples/<name>/<name>` — the scripts rely on that
+path.
+
 ## base
 
 The smallest complete application: it creates the platform, builds a unit cube
@@ -80,15 +177,23 @@ primitive. Primitives are created once in local space and placed with
 `Engine::setObjectTransform()`. Disabling releases the engine objects while
 keeping their descriptors, so re-enabling restores them without re-issuing the
 draw calls. Unlike `runMainLoop()`, which owns its renderer, this example
-drives the loop itself because it needs the handle to toggle. See
-[`docs/DESIGN_DEBUG_RENDERER.md`](../docs/DESIGN_DEBUG_RENDERER.md) for the
-design.
+drives the loop itself because it needs the handle to toggle.
+
+The renderer is a separate module behind `BUILD_DEBUG_RENDERER` (default `ON`)
+exporting the `EVAN_HAS_DEBUG_RENDERER` define; it is built only on the public
+`Engine` API, so the engine keeps no debug state and the samples can compile it
+out. Primitives are unit geometry stored in local space — one cached mesh per
+`(shape, colour)` pair, shared by `GeometryCache` — and placed by a model
+matrix, so an update is a transform write and never a buffer upload. Guardrails
+are one-time checks (material and shader resolvable, shader declares instance
+inputs), and a degenerate ray keeps its previous transform with a rate-limited
+warning. The API is in `headers/evan/DebugRenderer.hpp`.
 
 ## poc
 
-The P3 proof-of-concept workload used to fill the trigger table of
-`docs/DESIGN_P3_OPTIMIZATIONS.md` §4. Every knob defaults to `0`, which leaves
-an empty scene:
+The P3 proof-of-concept workload used to produce the numbers in
+`docs/PERFORMANCE_AUDIT_EVAN.md` (P3 results). Every knob defaults to `0`,
+which leaves an empty scene:
 
 | Variable | Default | Meaning |
 | -------- | ------- | ------- |
@@ -166,3 +271,15 @@ cd examples/xr-android
 The resulting APK is written to
 `app/build/outputs/apk/debug/app-debug.apk` and can be installed on a
 headset/device with `adb install`.
+
+## Out of scope
+
+- **Engine-level platform factory.** `evan::createDesktopPlatform(...)` would
+  hide the concrete platform classes from applications, but it is a public
+  API/ABI decision that belongs to the engine, not to the examples.
+- **One XR example across Linux and Android.** The Android application needs
+  `native_app_glue`, an `AssetManager` and a JNI entry point, so it keeps its
+  own entry point; sharing the scene code would need an engine-level
+  abstraction that does not exist yet.
+- **Shader compilation.** SPIR-V stays committed next to its GLSL source; the
+  engine loads the compiled form.

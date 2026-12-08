@@ -1,12 +1,12 @@
 # Profiling evan
 
-This page is the measurement runbook referenced by
-[`DESIGN_INSTRUMENTATION.md`](DESIGN_INSTRUMENTATION.md): how to use the
-built-in frame statistics, how to confirm findings with external GPU tools,
-and how to reproduce the N=100 / N=1000 proof-of-concept runs. To find the
-engine's actual limits (mesh count and pipeline count per frame-rate
+This page is the measurement runbook: what the built-in frame statistics
+report, how they are implemented, how to confirm findings with external GPU
+tools, and how to reproduce the N=100 / N=1000 proof-of-concept runs. To find
+the engine's actual limits (mesh count and pipeline count per frame-rate
 threshold), see [`STRESS_TESTING.md`](STRESS_TESTING.md) and
-`scripts/run-stress.sh`.
+`scripts/run-stress.sh`. For the measured history and the resulting decisions,
+see [PERFORMANCE_AUDIT_EVAN.md](PERFORMANCE_AUDIT_EVAN.md#p3-results-measured).
 
 ## 1. Built-in frame statistics (`EVAN_STATS`)
 
@@ -76,6 +76,71 @@ How to read a frame:
 The same data is available programmatically:
 `renderer.getStats()` / `engine.getFrameStats()` return the current window
 (phases in ns via `PhaseStats`, counters) for a host-side debug overlay.
+
+### 1.1 How the instrumentation is built
+
+`headers/evan/FrameStats.hpp` (with `sources/FrameStats.cpp`) defines the
+data model; it is fixed-size and allocates nothing on the hot path:
+
+- `PhaseStats` — `lastNs`, `totalNs`, `samples`, with `add()`,
+  `resetWindow()` and `averageNs()`; a phase with no sample averages to `0`
+  and is printed as `--`.
+- `FrameStats` — `enabled`, `gpuAvailable`, the frame-level CPU phases
+  (`transferFlush`, `preprocess`, `inFlightWait`, `acquire`, `updateUniform`,
+  `record`, `submit`, `renderWait`, `present`, `postprocess`), the two halves
+  of `record` (`recordBuild`, `recordEncode`), per-view-slot arrays for
+  `updateUniformView`/`recordView`/`submitView`/`gpuPass`, and the window
+  counters listed in §1. `resetWindow()` zeroes samples and counters and keeps
+  `enabled`/`gpuAvailable`.
+
+Timing uses a `ScopedTimer` holding a null `PhaseStats *` when stats are off:
+one predictable branch in each direction, and `steady_clock::now()` only when
+active. A frame costs roughly ten clock pairs (well under 1 µs) against an
+11–16 ms budget.
+
+| Phase | Measured window (call site in `Renderer::drawFrame`) |
+| ----- | ---------------------------------------------------- |
+| `transferFlush` | `TransferManager::flush()` |
+| `preprocess` | `deviceBackend->preprocessFrame(...)` (XR: includes `xrWaitFrame` pacing) |
+| `inFlightWait` | `vkWaitForFences(frame._inFlight)` at slot reuse |
+| `acquire` | the whole acquire loop (`aquireImage` + `waitForImage`) |
+| `updateUniform` | `updateUniformBuffer`/`updateMultiviewUniformBuffer`, per view |
+| `record` | `resetCommandBuffer` + `recordCommandBuffer` per view (so it includes `RessourceManager::sync()`) |
+| `recordBuild` | inside `recordCommandBuffer`: frustum setup, culling, material resolution, sort-key finalization, sort |
+| `recordEncode` | instance-matrix pass, state binds, draw emission |
+| `submit` | `vkQueueSubmit`, per view |
+| `renderWait` | the XR end-of-frame `vkWaitForFences` (no sample on GLFW) |
+| `present` | the `processFrame` loop (`xrEndFrame` / `vkQueuePresentKHR`) |
+| `postprocess` | `deviceBackend->postprocessFrame(...)` |
+
+Counters come from two places: the mesh/draw/bind counters are folded in from
+the draw-list build (the same values `EVAN_DEBUG_DRAW_LOG` prints), and
+process-wide relaxed atomics counted at their source (`RessourceManager::sync()`
+calls/skips, `GPUMesh` construction/destruction, blocking upload waits), read
+once per frame as deltas. Every increment sits behind the cached
+`statsEnabled()` flag, so the disabled cost is one branch.
+
+**GPU timestamps.** One `VkQueryPool` per `Frame` (per frame-in-flight) with
+two timestamps per recorded pass, created only when stats and the device gate
+allow it. The reset is *recorded* right after `vkBeginCommandBuffer`, the
+timestamps bracket `vkCmdBeginRenderPass`/`vkCmdEndRenderPass`, and the readback
+happens after that slot's fence, with
+`VK_QUERY_RESULT_64_BIT | VK_QUERY_RESULT_WITH_AVAILABILITY_BIT` —
+`VK_QUERY_RESULT_WAIT_BIT` is never used. Ticks are converted with
+`timestampPeriod`; devices with `timestampValidBits < 64` are read as 32-bit
+and masked. The device gate is `timestampComputeAndGraphics` plus a non-zero
+`timestampValidBits`; otherwise `gpuAvailable` is false and the report prints
+`gpu=--`. The pool is destroyed in `Frame::cleanup()`, and no new
+synchronization is introduced, because the existing slot fence already
+guarantees both the reset and the readback are safe. In multiview one pass
+covers both eyes, so the pair gets one sample reported as `pass0`; take per-eye
+numbers with `EVAN_MULTIVIEW=off`.
+
+**What is deliberately not instrumented.** Per-mesh or per-draw timers (they
+would recreate the hot-loop cost this exists to measure — use RenderDoc/RGP),
+GPU counters beyond per-pass timestamps, memory profiling, and telemetry.
+There is no in-engine overlay: the accessor is the boundary and the overlay is
+host-application work.
 
 ## 2. RenderDoc
 
@@ -175,8 +240,8 @@ the same for every N.
 (`headers/evan/EvanPlatform.hpp`), so a Debug build records with
 `VK_LAYER_KHRONOS_validation` active and a Release build does not. Record both:
 
-- the **reference** (Debug + validation) is what the P3 criteria of
-  `docs/DESIGN_P3_OPTIMIZATIONS.md` §4 were written against;
+- the **reference** (Debug + validation) is what the P3 acceptance criteria
+  were written against (see [PERFORMANCE_AUDIT_EVAN.md](PERFORMANCE_AUDIT_EVAN.md#p3-results-measured));
 - the **control** (Release, validation off) is the engine's own recording
   cost — at N=1000 with 1000 distinct meshes it measures 0.49 ms against
   2.50 ms in the reference, so the layer and `-O0` are ~80 % of what the
@@ -229,6 +294,7 @@ inherited by the example):
 - The OpenXR stereo build — the only configuration that gives WS4 its
   per-view `rec` signal.
 
-Record the results in `docs/DESIGN_P3_OPTIMIZATIONS.md` §4 (“PoC results”) and
-under “Expected impact” in
-[`PERFORMANCE_AUDIT_EVAN.md`](PERFORMANCE_AUDIT_EVAN.md).
+Record the results under [P3 results
+(measured)](PERFORMANCE_AUDIT_EVAN.md#p3-results-measured) in
+[`PERFORMANCE_AUDIT_EVAN.md`](PERFORMANCE_AUDIT_EVAN.md), next to the previous
+session's numbers and its configuration.

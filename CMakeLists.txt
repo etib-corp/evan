@@ -134,7 +134,7 @@ if(NOT BUILD_DOCS_ONLY)
             ${EVAN_SOURCES_COMMON}
     )
 
-    # Optional debug visualisation (see docs/DESIGN_DEBUG_RENDERER.md).
+    # Optional debug visualisation (see headers/evan/DebugRenderer.hpp).
     if(BUILD_DEBUG_RENDERER)
         target_sources(${PROJECT_NAME}
             PRIVATE
