@@ -380,9 +380,7 @@ constexpr std::size_t nextInstanceCapacity(std::size_t required,
 const int MAX_INDIRECT_COMMANDS_PER_VIEW = 4096;
 
 // Vulkan headers - needed for every backend.
-#if defined(__GLFW__) || defined(__OPENXR__)
-	#include <vulkan/vulkan.h>
-#endif
+#include <vulkan/vulkan.h>
 
 #ifdef __GLFW__
 	#include <vulkan/vulkan.hpp>
