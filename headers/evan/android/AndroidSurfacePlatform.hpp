@@ -33,6 +33,10 @@ namespace evan
 	 * a new window through setNativeWindow(), and shutdown through
 	 * requestClose(). The swapchain detects window size changes through
 	 * getFramebufferExtent() and recreates itself.
+	 *
+	 * Use AndroidNativePlatform instead when `android_native_app_glue` already
+	 * drives the application and the lifecycle commands should be applied by
+	 * the platform.
 	 */
 	class AndroidSurfacePlatform: public IWindowSurfacePlatform
 	{
