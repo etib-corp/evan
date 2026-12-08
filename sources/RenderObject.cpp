@@ -28,23 +28,9 @@ evan::RenderObject::RenderObject(
 			<< " and index count: " << mesh.getIndices().size();
 		std::vector<GPUVertex> gpuVertices;
 
-		this->getLogger().info()
+		this->getLogger().debug()
 			<< "Converting vertices to GPUVertex format...";
 		for (const auto &vertex: mesh.getVertices()) {
-			this->getLogger().info() << "Converting vertex with position: ("
-					+ std::to_string(vertex.getPosition().getX()) + ", "
-					+ std::to_string(vertex.getPosition().getY()) + ", "
-					+ std::to_string(vertex.getPosition().getZ())
-					+ ") and normal: (" + std::to_string(vertex.getNormal().x)
-					+ ", " + std::to_string(vertex.getNormal().y) + ", "
-					+ std::to_string(vertex.getNormal().z) + ") and texCoord: ("
-					+ std::to_string(vertex.getTextureCoordinates().x) + ", "
-					+ std::to_string(vertex.getTextureCoordinates().y) + ")"
-					+ " and color: ("
-					+ std::to_string(vertex.getColor().getRed()) + ", "
-					+ std::to_string(vertex.getColor().getGreen()) + ", "
-					+ std::to_string(vertex.getColor().getBlue()) + ", "
-					+ std::to_string(vertex.getColor().getAlpha()) + ")";
 			GPUVertex gpuVertex = GPUVertex::createFromVertex(vertex);
 			gpuVertices.push_back(gpuVertex);
 		}
