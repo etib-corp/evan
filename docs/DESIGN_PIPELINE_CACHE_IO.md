@@ -1,11 +1,11 @@
 # Design: route pipeline cache persistence through the utility file system
 
-Status: proposal (design only, blocked on a `utility` change)
+Status: implemented (#196, #197, #198, #199)
 Scope: evan (`PipelineCache`, `DeviceContext`, `Engine`, `IPlatform`, platform
 implementations, tests, examples) + `utility` (`SystemIO`, `RessourceProvider`)
 Satisfies: issue #141, follow-up of PR #138
-Depends on: `utility` gaining file creation (see §5) — this code cannot merge
-before the utility release that ships it
+Depended on: `utility` gaining file creation (see §5), shipped in the pinned
+utility release
 Work items: [`docs/issues/`](issues/README.md) — one issue per rollout phase
 
 ## 1. Summary
@@ -36,15 +36,15 @@ implementation writes a temporary file and renames it, a guarantee the
 documentation of `PipelineCache` promises. Both must be addressed in `utility`
 before the evan side can switch.
 
-## 2. Current implementation
+## 2. Implementation before this design
 
-| Concern | Where it lives today | Notes |
+| Concern | Where it used to live | Notes |
 | --- | --- | --- |
 | Blob read | `PipelineCache::readBlob` ([sources/PipelineCache.cpp](../sources/PipelineCache.cpp:62)) | `std::ifstream`, `ate`-sized read |
 | Blob write | `PipelineCache::writeBlob` ([sources/PipelineCache.cpp](../sources/PipelineCache.cpp:92)) | temp file + `rename`, creates parent directories |
 | Blob validation | `PipelineCache::buildHeader` / `isBlobCompatible` ([sources/PipelineCache.cpp](../sources/PipelineCache.cpp:27)) | correct, Vulkan-specific, stays |
-| Cache path policy | `IPlatform::getPipelineCachePath` ([sources/IPlatform.cpp](../sources/IPlatform.cpp:64)) | `EVAN_PIPELINE_CACHE_DIR`, `EVAN_PIPELINE_CACHE_DISABLE`, `evan/pipeline.bin` |
-| OS cache root | `IPlatform::getDefaultCacheRoot` ([headers/evan/IPlatform.hpp](../headers/evan/IPlatform.hpp:220)) | pure virtual, one override per platform |
+| Cache path policy | `IPlatform::getPipelineCachePath` (removed in #198) | `EVAN_PIPELINE_CACHE_DIR`, `EVAN_PIPELINE_CACHE_DISABLE`, `evan/pipeline.bin`; now `evan::resolvePipelineCachePath` |
+| OS cache root | `IPlatform::getDefaultCacheRoot` (removed in #198) | pure virtual, one override per platform; now the non-pure `IPlatform::getCacheRoot` |
 | Wiring | `DeviceContext` ctor/dtor ([sources/DeviceContext.cpp](../sources/DeviceContext.cpp:153)) | path passed from platform, `persist()` on destruction |
 | Utility read | `SystemIO::add` (utility) | caches the whole file in `_assets` |
 | Utility write | `SystemIO::save` (utility) | only saves an asset already present in `_assets`; non-atomic |
@@ -58,9 +58,11 @@ Platform roots are currently:
 | Windows (GLFW) | `%LOCALAPPDATA%` |
 | Android (OpenXR) | `getAndroidCacheDirectory(...)` |
 
-`DeviceContext` calls `platform.getPipelineCachePath()` while constructing
-([sources/DeviceContext.cpp](../sources/DeviceContext.cpp:155)) and calls
-`_pipelineCache.persist()` in its destructor
+`DeviceContext` used to call `platform.getPipelineCachePath()` while
+constructing ([sources/DeviceContext.cpp](../sources/DeviceContext.cpp:155)); it
+now receives the path resolved by `Engine` through
+`evan::resolvePipelineCachePath`. It still calls `_pipelineCache.persist()` in
+its destructor
 ([sources/DeviceContext.cpp](../sources/DeviceContext.cpp:171)). `Engine`
 destroys the device context explicitly before the provider is released
 ([sources/Engine.cpp](../sources/Engine.cpp:171)), which is the lifetime
@@ -77,10 +79,9 @@ ordering this design must preserve.
    variables and sub-directories are application policy, not platform
    capability. Every new platform must reimplement or override them, and every
    test platform must provide a fake cache root.
-3. **The writable root is a protected platform detail.** `getDefaultCacheRoot`
-   is protected, pure virtual and only reachable through
-   `getPipelineCachePath`, so the application cannot reuse it to configure the
-   `SystemIO` it already owns.
+3. **The writable root was a protected platform detail.** `getDefaultCacheRoot`
+   was protected and only reachable through `getPipelineCachePath`, so the
+   application could not reuse it to configure the `SystemIO` it already owns.
 4. **The resource provider cannot create files.** `SystemIO::save` writes only
    assets that `add` previously read, and `RessourceProvider` exposes neither
    its `SystemIO` nor a create operation. This is the explicit blocker in the
@@ -283,8 +284,7 @@ DeviceContext(const IPlatform &platform,
 
 - `PipelineCache` stores the IO pointer; `DeviceContext` does not need a new
   member beyond what `PipelineCache` already keeps.
-- Constructor: replace `platform.getPipelineCachePath()` with the injected
-  path.
+- Constructor: takes the injected path instead of asking the platform.
 - Destructor: unchanged `_pipelineCache.persist()` before `destroy()`.
 
 Why not pass `RessourceProvider &`? `DeviceContext.hpp` is a public header; a
@@ -324,9 +324,9 @@ the policy testable without a fake platform, and lets the provider/root win
 when it has one. The environment variables are decoded once, in an
 anonymous-namespace helper shared by both overloads.
 
-The root overload exists so `IPlatform::getPipelineCachePath()` can stay as a
-source-compatible shim: it delegates to `resolvePipelineCachePath(getCacheRoot())`
-and therefore keeps exactly its previous behavior until #198 removes it.
+The root overload keeps the policy testable, and usable by callers that already
+hold a writable root, without a provider or a platform. It also backed the
+`IPlatform::getPipelineCachePath()` compatibility shim, which #198 removed.
 
 Now that #196 has landed, the resolver result is handed to `DeviceContext`
 through the constructor of §6.2, which takes the `utility::SystemIO &` in
@@ -334,36 +334,37 @@ front of the path. The intermediate path-only and platform-only constructors
 are dropped: the only way to build a device context is the one `Engine` uses,
 so no caller can forget the IO the cache needs to persist.
 
-### 6.4 `IPlatform`: move cache policy out
+### 6.4 `IPlatform`: cache policy gone
 
-What phase 3 lands (public API addition only, no ABI break for existing
-callers):
+#197 added the public root accessor and kept `getPipelineCachePath()` as a
+compatibility shim. #198 finished the cleanup, so the interface no longer knows
+about the pipeline cache at all. What it exposes today:
 
-- Add the public root accessor, so applications and the resolver can read the
-  OS directory:
+```cpp
+/// Directory the platform allows the application to write user data to.
+/// Empty when the platform has none.
+[[nodiscard]] virtual std::filesystem::path getCacheRoot() const
+{
+    return {};
+}
+```
 
-  ```cpp
-  /// Directory the platform allows the application to write user data to.
-  /// Empty when the platform has none.
-  [[nodiscard]] virtual std::filesystem::path getCacheRoot() const
-  {
-      return this->getDefaultCacheRoot();
-  }
-  ```
+- This is the only OS-level question left. It is not pure virtual, so a
+  platform without a writable location inherits the empty default instead of
+  implementing a stub.
+- Each platform overrides `getCacheRoot()` from its public section; the per-OS
+  bodies moved there from the former protected `getDefaultCacheRoot()`.
+- `getPipelineCachePath()` and `getDefaultCacheRoot()` are deleted, along with
+  `sources/IPlatform.cpp`, which only forwarded to the resolver.
+- The environment-variable and file-name policy lives only in
+  `evan::resolvePipelineCachePath`, so `IPlatform` keeps no cache-specific
+  method or comment.
+- `resolvePipelineCachePath(provider, platform)` keeps its platform fallback:
+  the accessor stays useful for both the examples that build their `SystemIO`
+  from it and providers that have no writable root.
 
-  The per-OS bodies stay in `getDefaultCacheRoot()`, so no platform class
-  changes.
-- `getPipelineCachePath()` stays, documented as a compatibility shim that
-  delegates to the resolver. It is no longer called inside evan.
-
-Target end state, left to #198:
-
-- Delete `getPipelineCachePath()` and `getDefaultCacheRoot()`.
-- Decide whether `getCacheRoot()` stays, or whether the application builds its
-  `SystemIO` root from somewhere else.
-
-Deleting the methods is a public API change (virtual methods, ABI) and needs
-explicit approval per `AGENTS.md`.
+Deleting virtual methods changes the vtable and is a public API/ABI break; it
+was approved per `AGENTS.md` before #198.
 
 ### 6.5 Examples
 
@@ -426,10 +427,10 @@ in four reviewable steps.
    *Gate:* tests for override, disable, no-root and provider-root precedence;
    GLFW macOS/Linux/Windows and OpenXR Linux still persist across runs.
 
-4. **Evan, platform cleanup (internal, API change).**
-   Remove `getPipelineCachePath` / `getDefaultCacheRoot`, replace with
-   `getCacheRoot` or remove them entirely. Update all platform classes,
-   `TestablePlatform` fixtures, `test_desktop_backend.cpp`,
+4. **Evan, platform cleanup (internal, API change).** *Landed in #198.*
+   Removed `getPipelineCachePath` / `getDefaultCacheRoot`; `getCacheRoot` is the
+   only OS-level question left. Updated all platform classes, the
+   `TestablePlatform` fixture, `test_desktop_backend.cpp`,
    `test_backend_abstraction.cpp` and `test_platform_ar.cpp`.
    *Gate:* full matrix build (GLFW/OpenXR, macOS/Linux/Windows/Android where
    available), `ctest`, `./scripts/run-clang-format.sh`.
@@ -448,8 +449,8 @@ Unit tests (`tests/sources/test_pipeline_cache.cpp`, plus a fake IO):
 | `CreateLeavesNoTemporaryFile` | directory contains only the cache file |
 | `ReadDropsBlobFromAssetCache` | provider/IO memory does not retain the blob |
 | `RejectsBlobFromAnotherDevice` | existing validation tests keep passing |
-| `UsesProviderWritableRoot` / `ProviderRootWins` | path is `<root>/evan/pipeline.bin` |
-| `HonorsCacheDirectoryOverride` / `OverrideWins` | `EVAN_PIPELINE_CACHE_DIR` wins |
+| `ProviderRootWins` | path is `<root>/evan/pipeline.bin` |
+| `OverrideWins` | `EVAN_PIPELINE_CACHE_DIR` wins |
 | `DisableSwitch` / `DisableSwitchZero` | `EVAN_PIPELINE_CACHE_DISABLE` disables unless `0` |
 | `NoWritableLocation` / `PlatformRootFallback` | empty path or platform root, never a failure |
 | `EmptyOverrideFallsThrough` | an empty override keeps the provider/platform root |
@@ -515,7 +516,7 @@ temporary directory or the fake IO.
 - [ ] `PipelineCache` contains no `<fstream>` / `std::filesystem` file I/O.
 - [ ] `DeviceContext` receives its IO and cache path; `Engine` resolves them
       through the provider.
-- [ ] `IPlatform` no longer computes a pipeline cache path or file name.
+- [x] `IPlatform` no longer computes a pipeline cache path or file name.
 - [ ] Every platform and fake platform compiles on the full build matrix.
 - [ ] `ctest --output-on-failure` passes, including the new IO tests.
 - [ ] `./scripts/run-clang-format.sh` is clean.
