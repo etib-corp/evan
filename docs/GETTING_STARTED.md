@@ -25,7 +25,9 @@ cmake --build build
 
 Evan delegates platform-specific behavior to a `Platform` implementation. For a
 desktop GLFW build, use the provided desktop platform; for XR, use the OpenXR
-platform.
+platform; for an Android window, use `evan::AndroidNativePlatform` when
+`android_native_app_glue` already drives the application, or
+`evan::AndroidSurfacePlatform` when the application owns its own looper.
 
 ## 3. Create an engine
 
