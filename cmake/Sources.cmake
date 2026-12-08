@@ -22,6 +22,7 @@ set(EVAN_SOURCES_COMMON
     sources/GPUTexture.cpp
     sources/IPlatform.cpp
     sources/MemoryType.cpp
+    sources/MovementEvent.cpp
     sources/PipelineCache.cpp
     sources/PipelineCachePath.cpp
     sources/RenderObject.cpp
