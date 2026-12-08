@@ -44,8 +44,8 @@ Workload: [`examples/poc`](../examples/poc) with
   window**, so they are divided by the window's `frames=` value; the tables
   below show per-frame values.
 - **Log level.** `UTILITY_LOG_LEVEL=info` and `NO_COLOR=1`: the debug default
-  logs every vertex, and the release default suppresses the `info` report
-  window entirely.
+  emits per-mesh upload logs, and the release default suppresses the `info`
+  report window entirely.
 
 ## 3. Averaged results
 
