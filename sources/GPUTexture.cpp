@@ -293,16 +293,27 @@ void evan::GPUTexture::generateMipmaps(
 
 	this->getLogger().info() << "Generating mipmaps for GPUTexture...";
 
-	VkFormatProperties formatProperties;
-	vkGetPhysicalDeviceFormatProperties(
-		_deviceContext->getDeviceBackend()->getPhysicalDevice(),
-		properties._imageFormat, &formatProperties);
+	// A single mip level needs no blit, so it must not depend on the
+	// filter capability of the format.
+	if (properties._mipLevels > 1) {
+		VkFormatProperties formatProperties;
+		vkGetPhysicalDeviceFormatProperties(
+			_deviceContext->getDeviceBackend()->getPhysicalDevice(),
+			properties._imageFormat, &formatProperties);
 
-	if (!(formatProperties.optimalTilingFeatures
-		  & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT)) {
-		this->getLogger().error()
-			<< "Texture image format does not support linear blitting!";
-		return;
+		if (!(formatProperties.optimalTilingFeatures
+			  & VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT)) {
+			this->getLogger().error()
+				<< "Texture image format does not support linear blitting!";
+			// The blit chain cannot run, but the uploaded level must still
+			// leave TRANSFER_DST_OPTIMAL to be sampleable.
+			_deviceContext->getTransferManager().transitionImageLayout(
+				properties._image, properties._imageFormat,
+				VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+				VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
+				properties._mipLevels);
+			return;
+		}
 	}
 
 	_deviceContext->getTransferManager().generateMipmaps(
