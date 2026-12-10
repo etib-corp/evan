@@ -22,7 +22,7 @@ android {
 
     sourceSets {
         getByName("main") {
-            assets.srcDirs("assets")
+            assets.srcDirs("assets", "../../common/assets")
             manifest.srcFile("AndroidManifest.xml")
         }
 
@@ -72,7 +72,7 @@ android {
     }
     sourceSets {
         getByName("main") {
-            assets.srcDirs("assets")
+            assets.srcDirs("assets", "../../common/assets")
             manifest.srcFile("AndroidManifest.xml")
         }
     }
