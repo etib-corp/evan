@@ -11,7 +11,8 @@
 evan::XrButtonAction::XrButtonAction(
 	utility::event::HandButtonEvent::Button buttonType,
 	utility::event::HandEvent::HandType handType)
-	: _buttonType(buttonType), _handType(handType)
+	: _buttonType(buttonType)
+	, _handType(handType)
 {
 	this->getLogger().info() << "Creating button action for button: "
 							 << static_cast<int>(_buttonType);
