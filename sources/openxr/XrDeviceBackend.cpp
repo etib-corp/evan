@@ -149,9 +149,8 @@ evan::Error
 
 		// A skipped frame must still be submitted, with the passthrough layer
 		// only, so the runtime keeps its passthrough view alive.
-		(void)this->submitFrame(
-			std::span<XrCompositionLayerBaseHeader *>(layers.data(),
-													  layerCount));
+		(void)this->submitFrame(std::span<XrCompositionLayerBaseHeader *>(
+			layers.data(), layerCount));
 		return Error::NotReady;
 	}
 	XrViewState viewState { XR_TYPE_VIEW_STATE };
@@ -213,7 +212,7 @@ evan::Error
 	projectionLayer.viewCount =
 		static_cast<uint32_t>(projectionLayerViews.size());
 	projectionLayer.views = projectionLayerViews.data();
-	const bool arEnabled = isAREnabled();
+	const bool arEnabled  = isAREnabled();
 	XrCompositionLayerPassthroughFB passthroughLayer {
 		XR_TYPE_COMPOSITION_LAYER_PASSTHROUGH_FB
 	};
@@ -238,8 +237,8 @@ evan::Error
 			   "submitting projection only.";
 	}
 
-	return this->submitFrame(std::span<XrCompositionLayerBaseHeader *>(
-		layers.data(), layerCount));
+	return this->submitFrame(
+		std::span<XrCompositionLayerBaseHeader *>(layers.data(), layerCount));
 }
 
 bool evan::XrDeviceBackend::buildPassthroughLayer(
@@ -254,7 +253,7 @@ bool evan::XrDeviceBackend::buildPassthroughLayer(
 		return false;
 	}
 
-	layer.flags  = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+	layer.flags		  = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
 	layer.space		  = XR_NULL_HANDLE;
 	layer.layerHandle = handle;
 	return true;
@@ -266,8 +265,8 @@ evan::Error evan::XrDeviceBackend::submitFrame(
 	XrFrameEndInfo frameEndInfo { XR_TYPE_FRAME_END_INFO };
 	frameEndInfo.displayTime		  = _predictedDisplayTime;
 	frameEndInfo.environmentBlendMode = _environmentBlendMode;
-	frameEndInfo.layerCount = static_cast<uint32_t>(layers.size());
-	frameEndInfo.layers		= layers.empty() ? nullptr : layers.data();
+	frameEndInfo.layerCount			  = static_cast<uint32_t>(layers.size());
+	frameEndInfo.layers = layers.empty() ? nullptr : layers.data();
 
 	const XrResult result = xrEndFrame(_session, &frameEndInfo);
 	if (result != XR_SUCCESS) {

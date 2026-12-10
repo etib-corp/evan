@@ -598,8 +598,7 @@ evan::Error evan::Engine::setAREnabled(bool enabled)
 	// without AR support refuse the request here without side effects. A
 	// disable request is still accepted when AR was enabled before the
 	// capability disappeared, so the subsystem can be stopped cleanly.
-	if (!_platform->isARSupported()
-		&& (enabled || !_platform->isAREnabled())) {
+	if (!_platform->isARSupported() && (enabled || !_platform->isAREnabled())) {
 		return Error::Unsupported;
 	}
 
