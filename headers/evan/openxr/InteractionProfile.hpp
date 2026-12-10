@@ -123,6 +123,11 @@ namespace evan
 		 * as supported by the active runtime should be used to suggest action
 		 * bindings.
 		 *
+		 * Meta Quest Touch Plus comes first so Quest 3 controllers get the
+		 * right layout by default. Both the promoted core 1.1 profile name and
+		 * the XR_META_touch_controller_plus extension name are listed, so
+		 * runtimes that only know one of them still match.
+		 *
 		 * @return A const reference to the default candidate profile list.
 		 */
 		static const std::vector<std::string> &getDefaultProfileCandidates();
