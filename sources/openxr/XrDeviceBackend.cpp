@@ -254,7 +254,7 @@ bool evan::XrDeviceBackend::buildPassthroughLayer(
 		return false;
 	}
 
-	layer.layerFlags  = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+	layer.flags  = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
 	layer.space		  = XR_NULL_HANDLE;
 	layer.layerHandle = handle;
 	return true;
