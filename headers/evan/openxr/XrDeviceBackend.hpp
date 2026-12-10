@@ -522,17 +522,18 @@ namespace evan
 				std::span<const XrEnvironmentBlendMode> supported) noexcept;
 
 		/**
-		 * @brief Applies the user's AR preference to the OpenXR session.
+		 * @brief Applies the saved AR preference to the current session.
 		 *
-		 * This method checks the user's preference for augmented reality (AR)
-		 * and applies it to the OpenXR session. It may involve enabling or
-		 * disabling AR-related features, such as passthrough or environment
-		 * blend modes, based on the user's configuration. The method ensures
-		 * that the OpenXR session is configured according to the user's desired
-		 * AR experience.
+		 * Reads the preference from ARLifecycle and turns it into the single
+		 * action the backend has to take: starts passthrough when AR is wanted
+		 * and the session is running, stops it when it is no longer wanted.
+		 * When AR is wanted but the session is not running, nothing is started
+		 * and Error::NotReady is returned so the request is kept for the next
+		 * xrBeginSession().
 		 *
-		 * @return evan::Error::Ok if the preference was applied successfully,
-		 * or an appropriate error code if the operation failed.
+		 * @return Error::Ok when the state already matches or was applied,
+		 * Error::NotReady when the session is not running yet,
+		 * Error::Unsupported when passthrough cannot be started.
 		 */
 		Error applyARPreference();
 
@@ -540,7 +541,7 @@ namespace evan
 		 * @brief Records a session running-state change and applies AR.
 		 *
 		 * Centralises the write of the session flag and the AR preference
-		 * application so READY and STOPPING cannot get the order wrong
+		 * application so READY and STOPPING cannot get the order wrong.
 		 *
 		 * @param running True once xrBeginSession() succeeded, false once
 		 * xrEndSession() returned.
@@ -841,15 +842,12 @@ namespace evan
 		std::unique_ptr<XrPassthrough> _passthrough;
 
 		/**
-		 * @brief The AR lifecycle manager for handling AR session states and
-		 * transitions.
+		 * @brief Preferred and actual AR state.
 		 *
-		 * This member variable is responsible for managing the lifecycle of
-		 * AR sessions, including starting, stopping, and transitioning between
-		 * different AR states. It encapsulates the functionality required to
-		 * handle AR-specific events and state changes within the OpenXR
-		 * environment, ensuring that the application can respond appropriately
-		 * to changes in the AR session state.
+		 * Separates what the application asked for (setAREnabled()) from what
+		 * passthrough actually does, so the preference can be restored after a
+		 * pause/resume without starting or stopping twice. See
+		 * ARLifecycle::nextStep().
 		 */
 		ARLifecycle _arLifecycle;
 	};
