@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "evan/openxr/ARLifecycle.hpp"
 #include "evan/openxr/IXrPlatform.hpp"
 #include "evan/openxr/OpenXrOptions.hpp"
 #include "evan/openxr/XrExtensions.hpp"
@@ -612,7 +613,56 @@ namespace evan
 		 */
 		std::vector<VkExtensionProperties> getInstanceExtensions() const;
 
+		/**
+		 * @brief Applies the user's AR preference to the OpenXR session.
+		 *
+		 * This method checks the user's preference for augmented reality (AR)
+		 * and applies it to the OpenXR session. It may involve enabling or
+		 * disabling AR-related features, such as passthrough or environment
+		 * blend modes, based on the user's configuration. The method ensures
+		 * that the OpenXR session is configured according to the user's desired
+		 * AR experience.
+		 *
+		 * @return evan::Error::Ok if the preference was applied successfully,
+		 * or an appropriate error code if the operation failed.
+		 */
+		Error applyARPreference();
+
+		/**
+		 * @brief Records a session running-state change and applies AR.
+		 *
+		 * Centralises the write of the session flag and the AR preference
+		 * application so READY and STOPPING cannot get the order wrong
+		 *
+		 * @param running True once xrBeginSession() succeeded, false once
+		 * xrEndSession() returned.
+		 */
+		void onSessionRunning(bool running);
+
 		private:
+		/**
+		 * @brief Fills @p layer with the running passthrough layer.
+		 *
+		 * Returns false when AR is off or the passthrough layer handle is not
+		 * usable, so callers do not have to repeat the three checks.
+		 *
+		 * @param layer Layer to fill, already typed.
+		 * @return True when the layer must be submitted.
+		 */
+		[[nodiscard]] bool
+			buildPassthroughLayer(XrCompositionLayerPassthroughFB &layer) const;
+
+		/**
+		 * @brief Ends the current OpenXR frame with @p layers.
+		 *
+		 * Shared by the skipped-frame path and the normal frame path so the
+		 * environment blend mode and display time are set in one place.
+		 *
+		 * @param layers Composition layers to submit, in submission order.
+		 * @return evan::Error::Ok on success, or a mapped error otherwise.
+		 */
+		Error submitFrame(std::span<XrCompositionLayerBaseHeader *> layers);
+
 		/**
 		 * @brief Creates an OpenXR instance with platform-specific extensions
 		 * and configurations.
@@ -791,8 +841,16 @@ namespace evan
 		std::unique_ptr<XrPassthrough> _passthrough;
 
 		/**
-		 * @brief Whether passthrough AR is currently running.
+		 * @brief The AR lifecycle manager for handling AR session states and
+		 * transitions.
+		 *
+		 * This member variable is responsible for managing the lifecycle of
+		 * AR sessions, including starting, stopping, and transitioning between
+		 * different AR states. It encapsulates the functionality required to
+		 * handle AR-specific events and state changes within the OpenXR
+		 * environment, ensuring that the application can respond appropriately
+		 * to changes in the AR session state.
 		 */
-		bool _arEnabled = false;
+		ARLifecycle _arLifecycle;
 	};
 }	 // namespace evan

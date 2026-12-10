@@ -197,6 +197,20 @@ std::vector<std::string>
 		baseline, true, _options.minimumArFeatures, available);
 }
 
+std::vector<std::shared_ptr<utility::event::Event>>
+	evan::AndroidXrPlatform::pollEvents(ADeviceBackend &deviceBackend)
+{
+	auto events = IXrPlatform::pollEvents(deviceBackend);
+
+	if (_appState._resumed && !_wasResumed) {
+		if (auto backend = _deviceBackend.lock()) {
+			(void)backend->applyARPreference();
+		}
+	}
+	_wasResumed = _appState._resumed;
+	return events;
+}
+
 const XrBaseInStructure *evan::AndroidXrPlatform::getInstanceCreateInfo() const
 {
 #ifdef __ANDROID__

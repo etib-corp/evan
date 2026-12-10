@@ -56,6 +56,7 @@ set(EVAN_SOURCES_OPENXR
     sources/openxr/actions/XrManageThumbStickActions.cpp
     sources/openxr/platform/LinuxXrPlatform.cpp
     sources/openxr/XrExtensions.cpp
+    sources/openxr/ARLifecycle.cpp
 )
 
 set(EVAN_SOURCES_OPENXR_ANDROID
