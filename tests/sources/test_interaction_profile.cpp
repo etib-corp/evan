@@ -45,7 +45,7 @@ namespace xider::tests
 			"/interaction_profiles/oculus/touch_controller";
 
 		std::size_t indexOf(const std::vector<std::string> &profiles,
-							 const std::string &profile)
+							const std::string &profile)
 		{
 			const auto it =
 				std::find(profiles.begin(), profiles.end(), profile);
@@ -77,7 +77,7 @@ namespace xider::tests
 		const auto &profiles =
 			evan::InteractionProfile::getDefaultProfileCandidates();
 
-		const std::size_t meta = indexOf(profiles, kMetaTouchPlusPromoted);
+		const std::size_t meta	 = indexOf(profiles, kMetaTouchPlusPromoted);
 		const std::size_t oculus = indexOf(profiles, kOculusTouch);
 
 		ASSERT_NE(meta, profiles.size());
