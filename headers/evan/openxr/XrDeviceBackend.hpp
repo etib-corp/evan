@@ -521,6 +521,32 @@ namespace evan
 			selectDefaultEnvironmentBlendMode(
 				std::span<const XrEnvironmentBlendMode> supported) noexcept;
 
+		/**
+		 * @brief Applies the user's AR preference to the OpenXR session.
+		 *
+		 * This method checks the user's preference for augmented reality (AR)
+		 * and applies it to the OpenXR session. It may involve enabling or
+		 * disabling AR-related features, such as passthrough or environment
+		 * blend modes, based on the user's configuration. The method ensures
+		 * that the OpenXR session is configured according to the user's desired
+		 * AR experience.
+		 *
+		 * @return evan::Error::Ok if the preference was applied successfully,
+		 * or an appropriate error code if the operation failed.
+		 */
+		Error applyARPreference();
+
+		/**
+		 * @brief Records a session running-state change and applies AR.
+		 *
+		 * Centralises the write of the session flag and the AR preference
+		 * application so READY and STOPPING cannot get the order wrong
+		 *
+		 * @param running True once xrBeginSession() succeeded, false once
+		 * xrEndSession() returned.
+		 */
+		void onSessionRunning(bool running);
+
 		protected:
 		/**
 		 * @brief Creates an OpenXR instance with the specified application name
@@ -612,32 +638,6 @@ namespace evan
 		 * "VK_LAYER_KHRONOS_validation" layer.
 		 */
 		std::vector<VkExtensionProperties> getInstanceExtensions() const;
-
-		/**
-		 * @brief Applies the user's AR preference to the OpenXR session.
-		 *
-		 * This method checks the user's preference for augmented reality (AR)
-		 * and applies it to the OpenXR session. It may involve enabling or
-		 * disabling AR-related features, such as passthrough or environment
-		 * blend modes, based on the user's configuration. The method ensures
-		 * that the OpenXR session is configured according to the user's desired
-		 * AR experience.
-		 *
-		 * @return evan::Error::Ok if the preference was applied successfully,
-		 * or an appropriate error code if the operation failed.
-		 */
-		Error applyARPreference();
-
-		/**
-		 * @brief Records a session running-state change and applies AR.
-		 *
-		 * Centralises the write of the session flag and the AR preference
-		 * application so READY and STOPPING cannot get the order wrong
-		 *
-		 * @param running True once xrBeginSession() succeeded, false once
-		 * xrEndSession() returned.
-		 */
-		void onSessionRunning(bool running);
 
 		private:
 		/**
