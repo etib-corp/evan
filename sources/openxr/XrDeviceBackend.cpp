@@ -135,38 +135,22 @@ evan::Error
 	}
 	_predictedDisplayTime = frameState.predictedDisplayTime;
 	if (frameState.shouldRender == XR_FALSE) {
-		const XrPassthroughLayerFB passthroughHandle =
-			_passthrough != nullptr ? _passthrough->getLayer() : XR_NULL_HANDLE;
-		const bool submitPassthrough = isAREnabled() && _passthrough != nullptr
-			&& _passthrough->isRunning() && passthroughHandle != XR_NULL_HANDLE;
-
 		XrCompositionLayerPassthroughFB passthroughLayer {
 			XR_TYPE_COMPOSITION_LAYER_PASSTHROUGH_FB
 		};
 		std::array<XrCompositionLayerBaseHeader *, 1> layers {};
 		uint32_t layerCount = 0;
 
-		if (submitPassthrough) {
-			passthroughLayer.flags =
-				XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
-			passthroughLayer.space		 = XR_NULL_HANDLE;
-			passthroughLayer.layerHandle = passthroughHandle;
+		if (this->buildPassthroughLayer(passthroughLayer)) {
 			layers[layerCount++] =
 				reinterpret_cast<XrCompositionLayerBaseHeader *>(
 					&passthroughLayer);
 		}
 
-		XrFrameEndInfo frameEndInfo { XR_TYPE_FRAME_END_INFO };
-		frameEndInfo.displayTime		  = _predictedDisplayTime;
-		frameEndInfo.environmentBlendMode = _environmentBlendMode;
-		frameEndInfo.layerCount			  = layerCount;
-		frameEndInfo.layers = (layerCount > 0) ? layers.data() : nullptr;
-
-		const XrResult endResult = xrEndFrame(_session, &frameEndInfo);
-		if (endResult != XR_SUCCESS) {
-			this->getLogger().error()
-				<< "Failed to end skipped OpenXR frame: " << endResult;
-		}
+		// A skipped frame must still be submitted, with the passthrough layer
+		// only, so the runtime keeps its passthrough view alive.
+		(void)this->submitFrame(std::span<XrCompositionLayerBaseHeader *>(
+			layers.data(), layerCount));
 		return Error::NotReady;
 	}
 	XrViewState viewState { XR_TYPE_VIEW_STATE };
@@ -229,20 +213,11 @@ evan::Error
 		static_cast<uint32_t>(projectionLayerViews.size());
 	projectionLayer.views = projectionLayerViews.data();
 	const bool arEnabled  = isAREnabled();
-	const XrPassthroughLayerFB passthroughHandle =
-		_passthrough != nullptr ? _passthrough->getLayer() : XR_NULL_HANDLE;
-	const bool submitPassthrough = arEnabled && _passthrough != nullptr
-		&& _passthrough->isRunning() && passthroughHandle != XR_NULL_HANDLE;
-
 	XrCompositionLayerPassthroughFB passthroughLayer {
 		XR_TYPE_COMPOSITION_LAYER_PASSTHROUGH_FB
 	};
-	if (submitPassthrough) {
-		passthroughLayer.flags =
-			XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
-		passthroughLayer.space		 = XR_NULL_HANDLE;
-		passthroughLayer.layerHandle = passthroughHandle;
-	}
+	const bool submitPassthrough =
+		this->buildPassthroughLayer(passthroughLayer);
 
 	// Passthrough is the background: submit it before the projection layer.
 	std::array<XrCompositionLayerBaseHeader *, 2> layers {};
@@ -262,13 +237,38 @@ evan::Error
 			   "submitting projection only.";
 	}
 
+	return this->submitFrame(
+		std::span<XrCompositionLayerBaseHeader *>(layers.data(), layerCount));
+}
+
+bool evan::XrDeviceBackend::buildPassthroughLayer(
+	XrCompositionLayerPassthroughFB &layer) const
+{
+	if (!isAREnabled() || _passthrough == nullptr) {
+		return false;
+	}
+
+	const XrPassthroughLayerFB handle = _passthrough->getLayer();
+	if (handle == XR_NULL_HANDLE) {
+		return false;
+	}
+
+	layer.flags		  = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+	layer.space		  = XR_NULL_HANDLE;
+	layer.layerHandle = handle;
+	return true;
+}
+
+evan::Error evan::XrDeviceBackend::submitFrame(
+	std::span<XrCompositionLayerBaseHeader *> layers)
+{
 	XrFrameEndInfo frameEndInfo { XR_TYPE_FRAME_END_INFO };
 	frameEndInfo.displayTime		  = _predictedDisplayTime;
 	frameEndInfo.environmentBlendMode = _environmentBlendMode;
-	frameEndInfo.layerCount			  = layerCount;
-	frameEndInfo.layers = (layerCount > 0) ? layers.data() : nullptr;
+	frameEndInfo.layerCount			  = static_cast<uint32_t>(layers.size());
+	frameEndInfo.layers = layers.empty() ? nullptr : layers.data();
 
-	XrResult result = xrEndFrame(_session, &frameEndInfo);
+	const XrResult result = xrEndFrame(_session, &frameEndInfo);
 	if (result != XR_SUCCESS) {
 		this->getLogger().error() << "Failed to end OpenXR frame: " << result;
 		return mapXrResult(result);
@@ -700,6 +700,48 @@ std::vector<VkExtensionProperties>
 	return extensions;
 }
 
+evan::Error evan::XrDeviceBackend::applyARPreference()
+{
+	if (!_sessionRunning) {
+		if (_arLifecycle.preferred()) {
+			// Accepted but not applicable yet: keep it for the next READY.
+			this->getLogger().info()
+				<< "AR preference saved; the session is not running yet.";
+			return Error::NotReady;
+		}
+		// Passthrough cannot run without a session; STOPPING already stopped
+		// it while the session was still valid.
+		_arLifecycle.setPassthroughRunning(false);
+		return Error::Ok;
+	}
+
+	switch (_arLifecycle.nextStep(_sessionRunning)) {
+		case ARLifecycle::Step::None:
+			return Error::Ok;
+		case ARLifecycle::Step::Stop: {
+			const Error result =
+				_passthrough != nullptr ? _passthrough->stop() : Error::Ok;
+			_arLifecycle.setPassthroughRunning(false);
+			return result;
+		}
+		case ARLifecycle::Step::Start: {
+			if (_passthrough == nullptr || !isARSupported()) {
+				return Error::Unsupported;
+			}
+			const Error result = _passthrough->start();
+			_arLifecycle.setPassthroughRunning(_passthrough->isRunning());
+			return result;
+		}
+	}
+	return Error::Ok;
+}
+
+void evan::XrDeviceBackend::onSessionRunning(bool running)
+{
+	_sessionRunning = running;
+	(void)this->applyARPreference();
+}
+
 bool evan::XrDeviceBackend::isExtensionSupported(
 	std::string_view name) const noexcept
 {
@@ -749,39 +791,25 @@ bool evan::XrDeviceBackend::isARCapable() const noexcept
 
 bool evan::XrDeviceBackend::isARSupported() const noexcept
 {
-	return _passthrough != nullptr && _systemSupportsPassthrough
-		&& hasPassthroughExtension() && _instanceFunctions.hasPassthrough();
+	// The passthrough subsystem is only created when the session, the
+	// extension, the loaded functions and the system all support it, so its
+	// presence is the single capability check.
+	return _passthrough != nullptr;
 }
 
 bool evan::XrDeviceBackend::isAREnabled() const noexcept
 {
-	return _arEnabled;
+	return _arLifecycle.passthroughRunning();
 }
 
 evan::Error evan::XrDeviceBackend::setAREnabled(bool enabled)
 {
-	if (!enabled) {
-		if (_passthrough != nullptr) {
-			const Error result = _passthrough->stop();
-			_arEnabled		   = _passthrough->isRunning();
-			return result;
-		}
-		_arEnabled = false;
-		return Error::Ok;
-	}
-
-	if (!_sessionRunning) {
-		this->getLogger().warning()
-			<< "Cannot enable AR before the OpenXR session is running.";
-		return Error::NotReady;
-	}
-	if (!isARSupported()) {
+	if (enabled && !isARSupported()) {
 		return Error::Unsupported;
 	}
 
-	const Error result = _passthrough->start();
-	_arEnabled		   = _passthrough->isRunning();
-	return result;
+	_arLifecycle.request(enabled);
+	return this->applyARPreference();
 }
 
 evan::XrPassthrough *evan::XrDeviceBackend::getPassthrough() noexcept
