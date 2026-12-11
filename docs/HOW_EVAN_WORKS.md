@@ -20,9 +20,24 @@ Evan runs a platform-driven render loop around a shared engine instance.
 
 - GLFW is used for desktop windowing and input.
 - OpenXR is used for XR-specific platform integration.
-- Android uses the Android platform path together with Vulkan support.
+- Android uses `AndroidNativePlatform` (driven by `android_native_app_glue`) or
+  `AndroidSurfacePlatform` (the application owns the looper) together with
+  Vulkan support; XR sessions on Android use `AndroidXrPlatform`.
 
 ## Practical Rule
 
 The higher-level application should own the loop, while Evan owns rendering and
 platform-specific graphics work.
+
+## Where to read next
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) — module layout, frame lifecycle, the
+  object registry, offscreen targets, stereo multiview and cache persistence.
+- [TECHNICAL_CHOICES.md](TECHNICAL_CHOICES.md) — why the engine is built this
+  way: submission and synchronization, data layout, feature gating.
+- [PERFORMANCE_AUDIT_EVAN.md](PERFORMANCE_AUDIT_EVAN.md) — the audit, the
+  measured P3 results and the deferred optimizations.
+- [PROFILING.md](PROFILING.md) — `EVAN_STATS`, external GPU tools and the PoC
+  recipe.
+- [examples/README.md](../examples/README.md) — runnable samples and the shared
+  bootstrap they use.

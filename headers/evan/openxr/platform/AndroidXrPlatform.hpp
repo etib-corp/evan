@@ -145,6 +145,20 @@ namespace evan
 		std::vector<std::string> getRequiredInstanceExtensions() const override;
 
 		/**
+		 * @brief Polls OpenXR events and restores AR on an Android resume.
+		 *
+		 * The OpenXR session state machine is the primary place where the AR
+		 * preference is restored, but a resume does not always replay a READY
+		 * event on every runtime. The first poll after the application resumes
+		 * therefore applies the saved preference as well (AR-106).
+		 *
+		 * @param deviceBackend Backend whose AR preference must be applied.
+		 * @return The events polled from the base OpenXR platform.
+		 */
+		std::vector<std::shared_ptr<utility::event::Event>>
+			pollEvents(ADeviceBackend &deviceBackend) override;
+
+		/**
 		 * @brief Retrieves the Android-specific XR instance creation
 		 * information.
 		 *
@@ -174,22 +188,28 @@ namespace evan
 		 */
 		AndroidAppState _appState = {};
 
-		protected:
 		/**
 		 * @brief Get the cache root directory of the Android application.
 		 *
 		 * Android applications may only write inside the directories the
 		 * system gave them, so this method asks the Java activity for its
 		 * cache directory (`Context.getCacheDir()`) through the Java VM stored
-		 * in the platform data. This is where the Vulkan pipeline cache blob
-		 * is persisted, so compiled pipelines are reused across launches.
+		 * in the platform data. Applications use it as the writable root of
+		 * the `SystemIO` they hand to the engine.
 		 *
 		 * @return The absolute path of the application cache directory, or an
-		 * empty path when it cannot be resolved (which disables persistence).
+		 * empty path when it cannot be resolved.
 		 */
-		std::filesystem::path getDefaultCacheRoot() const override;
+		[[nodiscard]] std::filesystem::path getCacheRoot() const override;
 
 		private:
+		/**
+		 * @brief Previous resumed state, used to detect a resume edge.
+		 *
+		 * The AR preference is re-applied once per resume, not on every poll.
+		 */
+		bool _wasResumed = false;
+
 #ifdef __ANDROID__
 		/**
 		 * @brief Android-specific instance creation information for OpenXR.

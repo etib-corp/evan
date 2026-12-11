@@ -7,6 +7,7 @@
 
 #pragma once
 
+#include "evan/openxr/ARLifecycle.hpp"
 #include "evan/openxr/IXrPlatform.hpp"
 #include "evan/openxr/OpenXrOptions.hpp"
 #include "evan/openxr/XrExtensions.hpp"
@@ -520,6 +521,33 @@ namespace evan
 			selectDefaultEnvironmentBlendMode(
 				std::span<const XrEnvironmentBlendMode> supported) noexcept;
 
+		/**
+		 * @brief Applies the saved AR preference to the current session.
+		 *
+		 * Reads the preference from ARLifecycle and turns it into the single
+		 * action the backend has to take: starts passthrough when AR is wanted
+		 * and the session is running, stops it when it is no longer wanted.
+		 * When AR is wanted but the session is not running, nothing is started
+		 * and Error::NotReady is returned so the request is kept for the next
+		 * xrBeginSession().
+		 *
+		 * @return Error::Ok when the state already matches or was applied,
+		 * Error::NotReady when the session is not running yet,
+		 * Error::Unsupported when passthrough cannot be started.
+		 */
+		Error applyARPreference();
+
+		/**
+		 * @brief Records a session running-state change and applies AR.
+		 *
+		 * Centralises the write of the session flag and the AR preference
+		 * application so READY and STOPPING cannot get the order wrong.
+		 *
+		 * @param running True once xrBeginSession() succeeded, false once
+		 * xrEndSession() returned.
+		 */
+		void onSessionRunning(bool running);
+
 		protected:
 		/**
 		 * @brief Creates an OpenXR instance with the specified application name
@@ -613,6 +641,29 @@ namespace evan
 		std::vector<VkExtensionProperties> getInstanceExtensions() const;
 
 		private:
+		/**
+		 * @brief Fills @p layer with the running passthrough layer.
+		 *
+		 * Returns false when AR is off or the passthrough layer handle is not
+		 * usable, so callers do not have to repeat the three checks.
+		 *
+		 * @param layer Layer to fill, already typed.
+		 * @return True when the layer must be submitted.
+		 */
+		[[nodiscard]] bool
+			buildPassthroughLayer(XrCompositionLayerPassthroughFB &layer) const;
+
+		/**
+		 * @brief Ends the current OpenXR frame with @p layers.
+		 *
+		 * Shared by the skipped-frame path and the normal frame path so the
+		 * environment blend mode and display time are set in one place.
+		 *
+		 * @param layers Composition layers to submit, in submission order.
+		 * @return evan::Error::Ok on success, or a mapped error otherwise.
+		 */
+		Error submitFrame(std::span<XrCompositionLayerBaseHeader *> layers);
+
 		/**
 		 * @brief Creates an OpenXR instance with platform-specific extensions
 		 * and configurations.
@@ -791,8 +842,13 @@ namespace evan
 		std::unique_ptr<XrPassthrough> _passthrough;
 
 		/**
-		 * @brief Whether passthrough AR is currently running.
+		 * @brief Preferred and actual AR state.
+		 *
+		 * Separates what the application asked for (setAREnabled()) from what
+		 * passthrough actually does, so the preference can be restored after a
+		 * pause/resume without starting or stopping twice. See
+		 * ARLifecycle::nextStep().
 		 */
-		bool _arEnabled = false;
+		ARLifecycle _arLifecycle;
 	};
 }	 // namespace evan

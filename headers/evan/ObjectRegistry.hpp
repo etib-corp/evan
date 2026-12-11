@@ -22,8 +22,8 @@ namespace evan
 	 * through a free list and their generation is bumped, so every handle
 	 * handed out for a previous occupant of the slot stays invalid forever.
 	 * Iteration walks the contiguous storage, which is the access pattern of
-	 * the per-frame draw-list build (see `docs/DESIGN_P3_OPTIMIZATIONS.md`,
-	 * workstream WS2).
+	 * the per-frame draw-list build (see "Object Registry and Handles" in
+	 * `docs/ARCHITECTURE.md`).
 	 *
 	 * A handle is an opaque `std::size_t` packing the slot generation in the
 	 * high 32 bits and the slot index in the low 32 bits. Handle 0 is never

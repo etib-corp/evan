@@ -137,8 +137,8 @@ after #175–#177 follows):
   constructs a `GPUMesh` with staging buffer + `copyBuffer` →
   `vkQueueWaitIdle`. Adding N objects at once is **O(N·(M·E + GPU sync))**.
 
-**Measured shape after #175–#177** (`docs/POC_RESULTS_P3.md` §10, medians of
-five interleaved runs, Apple M3 / MoltenVK):
+**Measured shape after #175–#177** ([P3 results](#p3-results-measured),
+medians of five interleaved runs, Apple M3 / MoltenVK):
 
 | N | workload | `rec` (ms) | `rec`/mesh or draw | `draws` | `pass0` (ms) |
 | - | -------- | ---------- | ------------------ | ------- | ------------ |
@@ -202,8 +202,9 @@ with timestamps/RenderDoc:
 - **Instancing/batching** — identical meshes are separate draws unless they
   share pipeline, material and geometry, in which case they are merged.
 - **Multiview** — implemented: stereo renders both eyes in one pass over a
-  layered swapchain when the OpenXR runtime accepts one
-  (`docs/DESIGN_MULTIVIEW.md`); the two-pass path remains the fallback and
+  layered swapchain when the OpenXR runtime accepts one (see
+  [Stereo rendering](ARCHITECTURE.md#stereo-rendering-multiview)); the
+  two-pass path remains the fallback and
   `EVAN_MULTIVIEW=off` forces it for comparison. The GPU-time and
   invocation-count deltas are still to be measured.
 - **MSAA is opt-in** (`DeviceContext::setMsaaSamples`, `RenderSettings`), one
@@ -339,7 +340,7 @@ frame in flight during stereo.
 | - | ------- | -------- | ------ | ---------- | ------ |
 | P1.1 | No culling; all meshes drawn | `Renderer.cpp:675` | GPU + CPU linear in N | Medium | 3–5 days |
 | P1.2 | `Scene::getMeshes()` allocates per frame | `Scene.cpp:69` | O(N) allocation/copies per view | Easy | 1 day |
-| P1.3 | Done: batching/instancing (geometry cache + shader-gated merged runs, #175); measured `draws` 1000 → 1 and `rec` 5.95 → 0.76 ms at N=1000 (`docs/POC_RESULTS_P3.md` §10) | `Renderer.cpp`; `GeometryCache` | Draw-call + CPU overhead (removed for identical geometry) | Medium–Hard | 1–2 weeks |
+| P1.3 | Done: batching/instancing (geometry cache + shader-gated merged runs, #175); measured `draws` 1000 → 1 and `rec` 5.95 → 0.76 ms at N=1000 ([P3 results](#p3-results-measured)) | `Renderer.cpp`; `GeometryCache` | Draw-call + CPU overhead (removed for identical geometry) | Medium–Hard | 1–2 weeks |
 | P1.4 | Done: `getDescriptorSets()` returns const reference | `GPUMaterial.hpp:150`; `Renderer.cpp:876,1035` | Allocation per material bind (removed) | Done | Done |
 | P1.5 | `vkQueueWaitIdle` per upload | `ADeviceBackend.cpp:233` | Queue drain on every upload | Medium | 3–5 days |
 | P1.6 | Done: `VkPipelineCache` created on the device, used by every pipeline and persisted across runs | `PipelineCache.hpp`; `DeviceContext.cpp`; `Renderer.cpp` | Startup + runtime compile | Done | Done |
@@ -360,22 +361,19 @@ frame in flight during stereo.
 
 ### P3 — Low impact (do later)
 
-A staged proposal for these items — what is already resolved at v2026.1.4,
-what remains, and the measurement gates for the gated ones — lives in
-[`DESIGN_P3_OPTIMIZATIONS.md`](DESIGN_P3_OPTIMIZATIONS.md).
+What is resolved, what remains and the measured gates for the deferred items
+are recorded in [P3 results](#p3-results-measured) below.
 
 - Object pools/arenas for `RenderObject`/`GPUMesh` — still open; the geometry
   cache reduced startup churn to `+1/-0` for identical content and to
   `+N/-0` for distinct content.
 - SoA/contiguous scene storage instead of `shared_ptr` maps.
 - `getPipelineLayer()` by value, `getUniformBuffers()` by value.
-- Done: frame-build scratch reuse, dense object registry and getter cleanup
-  (WS1–WS3).
+- Done: frame-build scratch reuse, dense object registry and getter cleanup.
 - Multithreaded command recording — measured and kept deferred: with 1000
   distinct meshes a stereo frame records ≈1.0 ms in the validation-off
-  control, ≈9 % of the 90 Hz budget, inside the ≈15 % trigger
-  (`docs/POC_RESULTS_P3.md` §10; the XR stereo per-view split is still
-  missing).
+  control, ≈9 % of the 90 Hz budget, inside the ≈15 % trigger (the XR stereo
+  per-view split is still missing).
 - Timeline semaphores, bindless/descriptor indexing — measured and kept
   deferred: `wait` ≤0.30 ms, one submission per frame, `ds` = 1 per draw run
   at both N and both workloads.
@@ -388,10 +386,11 @@ what remains, and the measurement gates for the gated ones — lives in
 
 ## Instrumentation recommendations (evan-scoped)
 
-Design: [`docs/DESIGN_INSTRUMENTATION.md`](DESIGN_INSTRUMENTATION.md)
-(implemented) — off-by-default CPU phase timers in `Renderer::drawFrame`,
-per-frame counters, non-blocking GPU timestamp queries, one aggregated log
-record every N frames, and the `docs/PROFILING.md` tooling runbook.
+Implemented: off-by-default CPU phase timers in `Renderer::drawFrame`,
+per-frame counters, non-blocking GPU timestamp queries and one aggregated log
+record every N frames. The fields, the device gate and the internal design are
+in [PROFILING.md](PROFILING.md#11-how-the-instrumentation-is-built), which is
+also the tooling runbook.
 
 - **`Renderer::drawFrame`**: timestamp preprocess, acquire, per-view
   `updateUniformBuffer`/`recordCommandBuffer`/`vkQueueSubmit`, fence waits,
@@ -419,11 +418,131 @@ record every N frames, and the `docs/PROFILING.md` tooling runbook.
 - **P0.4 (`sync`):** removes per-frame `O(M·E)` work and map allocations.
 - **P1.x:** draw-call and bandwidth reductions; effect grows with N.
 
-The estimates above predate the P3 instrumentation. The measured record is
-[`POC_RESULTS_P3.md`](POC_RESULTS_P3.md) §10: at N=1000 the validation-off
-control records a merged 1000-mesh scene in 0.20 ms and 1000 distinct meshes
-in 0.49 ms, against 5.95 ms on the pre-optimization build; `gpu pass0` is
+The estimates above predate the P3 instrumentation. The measured record is in
+[P3 results](#p3-results-measured): at N=1000 the validation-off control
+records a merged 1000-mesh scene in 0.20 ms and 1000 distinct meshes in
+0.49 ms, against 5.95 ms on the pre-optimization build; `gpu pass0` is
 0.09–0.26 ms, so the CPU recorder, not the GPU, is still the wall.
+
+---
+
+## P3 results (measured)
+
+The PoC runs behind the P3 decisions, condensed from the measurement sessions.
+The procedure is in [PROFILING.md](PROFILING.md) §6; `scripts/run-poc.sh`
+reproduces every number below.
+
+**Environment and method.** Apple M3, macOS 27.2, MoltenVK from Vulkan SDK
+1.4.304.1, window 800×600, one view, `EVAN_STATS=1 EVAN_STATS_INTERVAL=60`,
+420 frames per run (7 windows of 60). The `poc` example spawns N cubes from one
+shared local-space mesh, one `Primitive` per object, placed through
+`Engine::setObjectTransform`; `EVAN_POC_UNIQUE_MESHES=1` perturbs one vertex per
+cube so the geometry cache cannot share geometry and one draw per mesh remains.
+Windows 1–2 are warm-up and any window showing `mesh_churn` is dropped;
+counters are window sums and are divided by `frames=` before averaging. Two
+configurations are always recorded: the **reference** (Debug,
+`VK_LAYER_KHRONOS_validation` active) and the **control** (Release, validation
+off), which is the engine's own cost.
+
+**Baseline, before the optimizations** (per-object `GPUMesh`, one draw per
+mesh):
+
+| N | `rec` (ms) | `rec`/draw | `submit` (ms) | `wait` (ms) | `gpu pass0` (ms) | `draws` | `pso`/`ds` | churn | upload waits |
+| - | ---------- | ---------- | ------------- | ----------- | ---------------- | ------- | ---------- | ----- | ------------ |
+| 100 | 0.98 | 9.8 µs | 7.00 | 0.02 | 0.17 | 101 | 1 / 1 | +0/-0 | 0 |
+| 1000 | 5.80 | 5.8 µs | 2.24 | 0.02 | 0.62 | 1000 | 1 / 1 | +0/-0 | 0 |
+
+`rec` grew 5.9× for 10× N, `wait` stayed at 0.02 ms and one submission covered
+the frame, so nothing waited on the GPU: the desktop cost was single-threaded
+command recording growing with the scene, plus one `GPUMesh` and two device
+allocations per object at startup. This session ran on an idle host; the same
+build re-measures at 5.95 ms for N=1000 in the interleaved session below, so
+the ratios transfer and the absolutes are load-sensitive.
+
+**After #175 (geometry cache + shader-gated merged runs), #176 (draw-list
+build and per-draw recording) and #177 (culling policy).** Medians of five
+interleaved runs:
+
+| Workload | N | build | `rec` (ms) | `rec`/mesh or draw | `recbuild` (ms) | `recenc` (ms) | `draws` | `pass0` (ms) |
+| -------- | - | ----- | ---------- | ------------------ | --------------- | ------------- | ------- | ------------ |
+| shared | 100 | before | 1.62 | 16.2 µs/mesh | – | – | 100 | 0.13 |
+| shared | 100 | after | 0.25 | 2.5 µs/mesh | 0.14 | 0.04 | 1 | 0.08 |
+| shared | 1000 | before | 5.95 | 5.95 µs/mesh | – | – | 1000 | 0.23 |
+| shared | 1000 | after | 0.76 | 0.76 µs/mesh | 0.70 | 0.02 | 1 | 0.09 |
+| distinct | 100 | before | 1.62 | 16.2 µs/draw | – | – | 100 | 0.13 |
+| distinct | 100 | after | 0.71 | 7.1 µs/draw | 0.16 | 0.46 | 100 | 0.13 |
+| distinct | 1000 | before | 5.95 | 5.95 µs/draw | – | – | 1000 | 0.23 |
+| distinct | 1000 | after | 2.50 | 2.50 µs/draw | 0.59 | 1.72 | 1000 | 0.26 |
+| shared | 1000 | control | 0.20 | 0.20 µs/mesh | 0.17 | 0.01 | 1 | 0.11 |
+| distinct | 1000 | control | 0.49 | 0.49 µs/draw | 0.17 | 0.28 | 1000 | 0.74 |
+
+**Acceptance, and what it means.**
+
+- Every milestone criterion is met: `draws` 1000 → 1 and `instancedDraws` 1 on
+  the mergeable scene, startup `mesh_churn` `+1000` → `+1`, `pso`/`ds` = 1 per
+  run, `rec` 0.76 ms (reference) / 0.20 ms (control); per-draw `rec` 2.50 µs
+  (reference) / 0.49 µs (control) against a 3.0 µs target; `recbuild` 23.4 % of
+  `rec`; draw order, culling counters and the rendered image unchanged;
+  `pass0` inside 0.45 ms at the median.
+- **Most of what is left is not the engine.** The ~5× gap between reference and
+  control is `-O0` plus the validation layer intercepting every recorded
+  command. New numbers are recorded on the control and quoted with the
+  reference measured in the same session; never compare across configurations.
+- **The merged scene is per-mesh work now** (0.70 of 0.76 ms is `recbuild`),
+  and the distinct-geometry workload is dominated by `recenc` (69 % / 55 %),
+  i.e. by draw emission, not by culling or sorting.
+- **The CPU recorder is still the wall.** `pass0` is 0.09–0.26 ms at N=1000
+  against `rec` 0.76–2.50 ms, and the GPU timer moves in ~0.1 ms steps, so it
+  is an order-of-magnitude signal within one configuration.
+
+**Deferred workstreams, with their measured verdicts.**
+
+| Item | Trigger | Measured | Decision |
+| ---- | ------- | -------- | -------- |
+| Parallel command recording | per-view `rec` > ≈15 % of the frame CPU budget on XR stereo | 1000 distinct meshes cost 0.49 ms of `rec` in the control, ≈4 % of a 90 Hz frame per view, ≈9 % for two | keep serial; the XR stereo per-view split is still the only missing input |
+| Timeline semaphores | a concrete ordering need (transfer queue, async compute, measured fence stalls) | `wait` 0.01–0.30 ms, no `renderwait`, one submission per frame | keep binary fences |
+| Bindless / descriptor indexing | `ds` grows with the material count on real content | `ds` = 1 per draw run at both N and both workloads | keep per-material sets |
+| GPU-driven multi-draw (#179) | distinct N=1000 still above 3.0 µs `rec` per draw **or** a 50 % 120 Hz budget below the scene's draw count, with `recenc` dominating | 2.28 µs/draw reference, 0.30 µs control; ≈1830 and ≈13 900 draws inside 4.17 ms; `recenc` 69 % / 55 % | trigger did not fire (two of three conditions fail); stays a design note |
+
+**Deferred designs.** Each is ready to implement if its trigger fires; the
+guiding rule is feature-gated with the current path as fallback, never assumed.
+
+- *Parallel command recording.* Requires per-recording-thread `VkCommandPool`s
+  (pools are externally synchronized) and one scratch set per view slot, which
+  the per-view `DrawListScratch` already provides. `drawFrame` records views on
+  workers when `renderableViews.size() > 1`, joined before submission (the queue
+  stays single-threaded), behind an opt-in. `recordCommandBuffer` must become
+  read-only: no `Renderer` state writes, `RessourceManager::sync()` hoisted out
+  of the parallel section, per-draw stats accumulated locally and merged after
+  the join. Secondary command buffers are not required to record on separate
+  threads; concurrent primary recording is legal.
+- *Timeline semaphores.* Query `VkPhysicalDeviceTimelineSemaphoreFeatures`,
+  chain it into the existing `pNext` feature list, and replace
+  `Frame::_inFlight` with a semaphore plus a monotonic value; slot reuse and
+  the XR end-of-frame wait become `vkWaitSemaphores(value)`. Use
+  `VkTimelineSemaphoreSubmitInfo` with `vkQueueSubmit` to keep the Vulkan 1.1
+  floor. Binary semaphores stay for acquire/present (WSI interop). The follow-on
+  that makes it worth doing is a transfer queue for uploads, which removes the
+  flush-before-record coupling.
+- *Bindless / descriptor indexing.* Query `VkPhysicalDeviceDescriptorIndexing`
+  and enable it only when opted in. Scaffolding is a large `UPDATE_AFTER_BIND`
+  pool, a sampled-image array for albedo/normal/metal-rough/font atlas and a
+  per-draw material index in the per-frame SSBO, with material → slot resolved
+  once per item by the draw-list builder. Removal uses partially-bound
+  semantics. Needs an opt-in shader variant, so the descriptor layout and the
+  shader contract are approved together.
+- *GPU-driven multi-draw (#179).* Three candidates remain in the issue:
+  a geometry arena with `VK_EXT_multi_draw`, bindless vertex pulling, and static
+  mesh baking. Reopening it needs the measured trigger above, not a code change.
+
+**Caveats.** `rec` is CPU-bound and load-sensitive (2.7 ms and 14.1 ms at
+N=100/N=1000 were seen at load average ~11), so record on an idle host and
+compare runs from one session. Validation and `-O0` are not separable in the
+current build matrix (`enableValidationLayers` is `#ifdef NDEBUG`). `draws`
+reads N+1 when the engine registers its debug ray on the first mouse-motion
+event. Culling is static pipeline state (`VK_CULL_MODE_BACK_BIT`,
+`VK_FRONT_FACE_COUNTER_CLOCKWISE`), with `EVAN_CULL_MODE=none|back|front` for
+A/B runs and `CullMode::None` per material as the double-sided escape hatch.
 
 ---
 

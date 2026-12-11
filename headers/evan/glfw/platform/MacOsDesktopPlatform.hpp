@@ -94,12 +94,11 @@ namespace evan
 		 */
 		VkSurfaceKHR createSurface(VkInstance instance) const override;
 
-		protected:
 		/**
 		 * @brief Get the macOS cache root directory.
 		 *
 		 * @return `~/Library/Caches`, or an empty path when `HOME` is not set.
 		 */
-		std::filesystem::path getDefaultCacheRoot() const override;
+		[[nodiscard]] std::filesystem::path getCacheRoot() const override;
 	};
 }	 // namespace evan

@@ -33,6 +33,10 @@ namespace evan
 	 * a new window through setNativeWindow(), and shutdown through
 	 * requestClose(). The swapchain detects window size changes through
 	 * getFramebufferExtent() and recreates itself.
+	 *
+	 * Use AndroidNativePlatform instead when `android_native_app_glue` already
+	 * drives the application and the lifecycle commands should be applied by
+	 * the platform.
 	 */
 	class AndroidSurfacePlatform: public IWindowSurfacePlatform
 	{
@@ -133,18 +137,18 @@ namespace evan
 		 */
 		VkExtent2D getFramebufferExtent() const override;
 
-		protected:
 		/**
 		 * @brief Get the application cache directory.
 		 *
 		 * Android applications can only write inside the directories the
 		 * system gives them, so the directory is supplied by the application
-		 * through the constructor.
+		 * through the constructor. Applications use it as the writable root of
+		 * the `SystemIO` they hand to the engine.
 		 *
-		 * @return The configured cache root, or an empty path when persistence
-		 * is disabled.
+		 * @return The configured cache root, or an empty path when it was not
+		 * supplied.
 		 */
-		std::filesystem::path getDefaultCacheRoot() const override;
+		[[nodiscard]] std::filesystem::path getCacheRoot() const override;
 
 		private:
 		/**

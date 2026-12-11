@@ -2,7 +2,7 @@
 #
 # One directory per example scenario, never per platform: every example is
 # built from a single platform-agnostic source tree, and `common` owns the only
-# platform-specific code. See docs/DESIGN_EXAMPLES.md.
+# platform-specific code. See examples/README.md.
 
 option(BUILD_EXAMPLES "Build the runnable examples" OFF)
 
@@ -38,9 +38,10 @@ if(BUILD_FOR_GLFW)
     add_subdirectory(poc)
     add_subdirectory(stress)
 
-    # Debug-renderer walkthrough (docs/DESIGN_DEBUG_RENDERER.md). The example
-    # includes DebugRenderer.hpp unconditionally, so its target only exists
-    # when the optional module is built.
+    # Debug-renderer walkthrough (examples/README.md, headers/evan/
+    # DebugRenderer.hpp). The example includes DebugRenderer.hpp
+    # unconditionally, so its target only exists when the optional module is
+    # built.
     if(BUILD_DEBUG_RENDERER)
         add_subdirectory(debug)
     endif()

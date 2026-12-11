@@ -510,8 +510,9 @@ namespace evan
 		/**
 		 * @brief Whether AR features are currently enabled.
 		 *
-		 * Mirrors the last successful setAREnabled() call. A failed or
-		 * unsupported request never changes this state.
+		 * Delegates to the platform, which is the source of truth for the
+		 * runtime state. It can change without a new setAREnabled() call, for
+		 * example when an Android resume restarts passthrough (AR-106).
 		 *
 		 * @return True when AR features are enabled, false otherwise.
 		 */
@@ -724,7 +725,7 @@ namespace evan
 		 * only the latest value is kept: the flag is a coalescing request, not
 		 * a queue.
 		 *
-		 * @see Engine::setAREnabled, _arDirty, _arEnabled
+		 * @see Engine::setAREnabled, _arDirty
 		 */
 		bool _pendingAREnabled = false;
 
@@ -732,8 +733,8 @@ namespace evan
 		 * @brief Whether _pendingAREnabled still needs to be applied.
 		 *
 		 * Set by Engine::setAREnabled(). Cleared once the platform accepts the
-		 * request and _arEnabled plus the renderer transparent-background flag
-		 * have been updated.
+		 * request and the renderer transparent-background flag has been
+		 * re-synchronised.
 		 *
 		 * If applying returns Error::NotReady (the OpenXR session is not
 		 * running yet), the flag stays set and the request is retried at the
@@ -745,15 +746,6 @@ namespace evan
 		 * @see Engine::setAREnabled, Engine::render, _pendingAREnabled
 		 */
 		bool _arDirty = false;
-
-		/**
-		 * @brief Last successfully applied AR state.
-		 *
-		 * The engine mirrors the platform state so isAREnabled() never reports
-		 * a successful enable that the platform refused. AR-004/AR-005 keep the
-		 * platform side of this state in sync with the OpenXR runtime.
-		 */
-		bool _arEnabled = false;
 
 		/**
 		 * When true, the engine copies keyboard and mouse input for movement:
@@ -806,7 +798,7 @@ namespace evan
 		 * to check that the material's vertex shader declares the per-instance
 		 * model matrix. Keeping the check behind a friend declaration avoids
 		 * adding a public query to the engine; see
-		 * `docs/DESIGN_DEBUG_RENDERER.md` §5.7.
+		 * `headers/evan/DebugRenderer.hpp` and `examples/README.md`.
 		 */
 		friend class DebugRenderer;
 

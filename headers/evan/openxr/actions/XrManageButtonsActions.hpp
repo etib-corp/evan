@@ -44,7 +44,9 @@ namespace evan
 		 * B, X, Y, Menu, System).
 		 */
 		XrButtonAction(utility::event::HandButtonEvent::Button buttonType =
-						   utility::event::HandButtonEvent::Button::Unknown);
+						   utility::event::HandButtonEvent::Button::Unknown,
+					   utility::event::HandEvent::HandType handType =
+						   utility::event::HandEvent::HandType::Unknown);
 
 		/**
 		 * @brief Destructor for the XrButtonAAction class.
@@ -77,6 +79,8 @@ namespace evan
 		utility::event::HandButtonEvent::Button
 			_buttonType; /**< The type of button this action represents (A, B,
 							X, Y, Menu, System). */
+		utility::event::HandEvent::HandType
+			_handType;			   /**< The hand this button belongs to. */
 		bool _lastState { false }; /**< The last known state of the button
 							(pressed or not pressed). */
 	};

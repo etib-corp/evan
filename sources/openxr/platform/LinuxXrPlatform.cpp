@@ -55,11 +55,7 @@ const XrBaseInStructure *evan::LinuxXrPlatform::getInstanceCreateInfo() const
 	return nullptr;
 }
 
-///////////////////////
-// Protected Methods //
-///////////////////////
-
-std::filesystem::path evan::LinuxXrPlatform::getDefaultCacheRoot() const
+std::filesystem::path evan::LinuxXrPlatform::getCacheRoot() const
 {
 	const char *xdgCache = std::getenv("XDG_CACHE_HOME");
 	if (xdgCache != nullptr && xdgCache[0] != '\0') {
