@@ -3,10 +3,11 @@
 # run-poc.sh -- P3 proof-of-concept harness (issue #120, WS4/WS5/WS6 gate).
 #
 # Runs the poc example with EVAN_POC_MESHES=N for each N, collects
-# the `evan stats:` report windows emitted by the P2-02 instrumentation and
-# prints the averaged fields the trigger table in
-# docs/DESIGN_P3_OPTIMIZATIONS.md §4 needs (rec, recbuild, recenc, submit,
-# wait, ubo, pres, gpu pass0, draws calls/pso/ds, mesh_churn, uploadwaits).
+# the `evan stats:` report windows emitted by the frame instrumentation and
+# prints the averaged fields the P3 gate table needs (rec, recbuild, recenc,
+# submit, wait, ubo, pres, gpu pass0, draws calls/pso/ds, mesh_churn,
+# uploadwaits). The recorded results live in docs/PERFORMANCE_AUDIT_EVAN.md
+# ("P3 results"); the procedure is in docs/PROFILING.md section 6.
 #
 # `rec` is split into `recbuild` (culling, material resolution, sort key,
 # sort) and `recenc` (state binding and draw emission), which is the split

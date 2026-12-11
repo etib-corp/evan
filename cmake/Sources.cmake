@@ -20,7 +20,6 @@ set(EVAN_SOURCES_COMMON
     sources/GPUMesh.cpp
     sources/GPUShader.cpp
     sources/GPUTexture.cpp
-    sources/IPlatform.cpp
     sources/MemoryType.cpp
     sources/MovementEvent.cpp
     sources/PipelineCache.cpp
@@ -85,4 +84,5 @@ set(EVAN_SOURCES_GLFW
 set(EVAN_SOURCES_ANDROID_SURFACE
     ${EVAN_SOURCES_WINDOW_SURFACE}
     sources/android/AndroidSurfacePlatform.cpp
+    sources/android/platform/AndroidNativePlatform.cpp
 )

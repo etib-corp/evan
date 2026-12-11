@@ -63,11 +63,7 @@ VkSurfaceKHR
 	return surface;
 }
 
-///////////////////////
-// Protected Methods //
-///////////////////////
-
-std::filesystem::path evan::WindowsDesktopPlatform::getDefaultCacheRoot() const
+std::filesystem::path evan::WindowsDesktopPlatform::getCacheRoot() const
 {
 	const char *localAppData = std::getenv("LOCALAPPDATA");
 	if (localAppData == nullptr || localAppData[0] == '\0') {

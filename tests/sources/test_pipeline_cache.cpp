@@ -219,8 +219,7 @@ namespace xider::tests
 				return nullptr;
 			}
 
-			protected:
-			std::filesystem::path getDefaultCacheRoot() const override
+			[[nodiscard]] std::filesystem::path getCacheRoot() const override
 			{
 				return _cacheRoot;
 			}
@@ -484,53 +483,6 @@ namespace xider::tests
 		std::vector<std::byte> second;
 		EXPECT_FALSE(evan::PipelineCache::readBlob(io, path, second));
 		EXPECT_TRUE(second.empty());
-	}
-
-	TEST(PipelineCacheTest, UsesPlatformCacheRootByDefault)
-	{
-		ScopedEnvironmentVariable clearedOverride(kCacheDirVariable, "");
-		ScopedEnvironmentVariable clearedSwitch(kDisableVariable, "");
-		ScopedTemporaryDirectory root;
-		const TestablePlatform platform(root.path());
-
-		EXPECT_EQ(platform.getPipelineCachePath(),
-				  root.path() / "evan" / "pipeline.bin");
-	}
-
-	TEST(PipelineCacheTest, HonorsCacheDirectoryOverride)
-	{
-		ScopedTemporaryDirectory directory;
-		ScopedEnvironmentVariable override(kCacheDirVariable,
-										   directory.path().string());
-		ScopedEnvironmentVariable clearedSwitch(kDisableVariable, "");
-		const TestablePlatform platform(directory.path() / "ignored");
-
-		EXPECT_EQ(platform.getPipelineCachePath(),
-				  directory.path() / "evan" / "pipeline.bin");
-	}
-
-	TEST(PipelineCacheTest, ReturnsNoPathWhenPersistenceIsDisabled)
-	{
-		ScopedEnvironmentVariable disabled(kDisableVariable, "1");
-		const TestablePlatform platform("/somewhere");
-
-		EXPECT_TRUE(platform.getPipelineCachePath().empty());
-	}
-
-	TEST(PipelineCacheTest, ReturnsNoPathWithoutWritableRoot)
-	{
-		ScopedEnvironmentVariable clearedOverride(kCacheDirVariable, "");
-		ScopedEnvironmentVariable clearedSwitch(kDisableVariable, "");
-		const TestablePlatform platform { std::filesystem::path {} };
-
-		EXPECT_TRUE(platform.getPipelineCachePath().empty());
-	}
-
-	TEST(PipelineCacheTest, GetCacheRootExposesThePlatformDefault)
-	{
-		const TestablePlatform platform("/somewhere");
-
-		EXPECT_EQ(platform.getCacheRoot(), std::filesystem::path("/somewhere"));
 	}
 
 	TEST(PipelineCachePathTest, OverrideWins)

@@ -75,6 +75,12 @@ namespace evan
 
 		/**
 		 * @brief Records a mipmap generation chain into the current batch.
+		 *
+		 * When mipLevels is greater than one the blit chain ends with every
+		 * mip level in VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL. When it is
+		 * one, the image is only transitioned from
+		 * VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL to
+		 * VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL so it is sampleable.
 		 */
 		void generateMipmaps(VkImage image, VkFormat format, uint32_t width,
 							 uint32_t height, uint32_t mipLevels);

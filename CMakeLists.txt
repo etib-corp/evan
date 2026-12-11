@@ -5,7 +5,7 @@ if(POLICY CMP0077)
 endif()
 
 project(evan
-    VERSION 2026.4.28
+    VERSION 2026.4.30
     DESCRIPTION "Evan"
     HOMEPAGE_URL "https://etib-corp.github.io/evan"
     LANGUAGES CXX
@@ -152,7 +152,7 @@ if(NOT BUILD_DOCS_ONLY)
             ${EVAN_SOURCES_COMMON}
     )
 
-    # Optional debug visualisation (see docs/DESIGN_DEBUG_RENDERER.md).
+    # Optional debug visualisation (see headers/evan/DebugRenderer.hpp).
     if(BUILD_DEBUG_RENDERER)
         target_sources(${PROJECT_NAME}
             PRIVATE
@@ -313,6 +313,24 @@ if(NOT BUILD_DOCS_ONLY)
             PUBLIC
                 VK_USE_PLATFORM_ANDROID_KHR
         )
+
+        # android_native_app_glue ships with the NDK. Only its headers are
+        # added here: the application provides android_main() and links the
+        # glue itself, so compiling it into evan would duplicate
+        # ANativeActivity_onCreate.
+        if(CMAKE_ANDROID_NDK)
+            set(_NATIVE_APP_GLUE_DIR
+                "${CMAKE_ANDROID_NDK}/sources/android/native_app_glue")
+        elseif(ANDROID_NDK)
+            set(_NATIVE_APP_GLUE_DIR
+                "${ANDROID_NDK}/sources/android/native_app_glue")
+        endif()
+        if(_NATIVE_APP_GLUE_DIR)
+            target_include_directories(${PROJECT_NAME}
+                PRIVATE
+                    ${_NATIVE_APP_GLUE_DIR}
+            )
+        endif()
 
         target_sources(${PROJECT_NAME}
             PRIVATE

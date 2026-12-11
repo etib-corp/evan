@@ -295,11 +295,20 @@ void evan::TransferManager::generateMipmaps(VkImage image, VkFormat format,
 											uint32_t width, uint32_t height,
 											uint32_t mipLevels)
 {
-	if (_device == VK_NULL_HANDLE || mipLevels <= 1) {
+	if (_device == VK_NULL_HANDLE) {
 		return;
 	}
 
-	(void)format;
+	if (mipLevels <= 1) {
+		// There is nothing to blit, but the upload left the image in
+		// TRANSFER_DST_OPTIMAL while the sampler reads it as
+		// SHADER_READ_ONLY_OPTIMAL.
+		this->transitionImageLayout(
+			image, format, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
+			VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, mipLevels);
+		return;
+	}
+
 	this->ensureBegan();
 
 	VkImageMemoryBarrier barrier {};

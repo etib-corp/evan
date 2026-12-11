@@ -806,7 +806,7 @@ namespace evan
 		 * to check that the material's vertex shader declares the per-instance
 		 * model matrix. Keeping the check behind a friend declaration avoids
 		 * adding a public query to the engine; see
-		 * `docs/DESIGN_DEBUG_RENDERER.md` §5.7.
+		 * `headers/evan/DebugRenderer.hpp` and `examples/README.md`.
 		 */
 		friend class DebugRenderer;
 
