@@ -9,8 +9,10 @@
 #include "evan/openxr/XrDeviceBackend.hpp"
 
 evan::XrButtonAction::XrButtonAction(
-	utility::event::HandButtonEvent::Button buttonType)
+	utility::event::HandButtonEvent::Button buttonType,
+	utility::event::HandEvent::HandType handType)
 	: _buttonType(buttonType)
+	, _handType(handType)
 {
 	this->getLogger().info() << "Creating button action for button: "
 							 << static_cast<int>(_buttonType);
@@ -46,6 +48,7 @@ std::vector<std::shared_ptr<utility::event::Event>>
 		}
 
 		auto buttonEvent = std::make_shared<utility::event::HandButtonEvent>();
+		buttonEvent->setHandType(_handType);
 		buttonEvent->setButton(_buttonType);
 		buttonEvent->setButtonPressed(state.currentState);
 		if (handMotionEvent) {
@@ -70,17 +73,23 @@ evan::XrManageButtonsActions::XrManageButtonsActions(
 	this->getLogger().info() << "Creating button actions...";
 
 	_buttonAAction = std::make_unique<XrButtonAction>(
-		utility::event::HandButtonEvent::Button::A);
+		utility::event::HandButtonEvent::Button::A,
+		utility::event::HandEvent::HandType::Right);
 	_buttonBAction = std::make_unique<XrButtonAction>(
-		utility::event::HandButtonEvent::Button::B);
+		utility::event::HandButtonEvent::Button::B,
+		utility::event::HandEvent::HandType::Right);
 	_buttonXAction = std::make_unique<XrButtonAction>(
-		utility::event::HandButtonEvent::Button::X);
+		utility::event::HandButtonEvent::Button::X,
+		utility::event::HandEvent::HandType::Left);
 	_buttonYAction = std::make_unique<XrButtonAction>(
-		utility::event::HandButtonEvent::Button::Y);
+		utility::event::HandButtonEvent::Button::Y,
+		utility::event::HandEvent::HandType::Left);
 	_buttonMenuAction = std::make_unique<XrButtonAction>(
-		utility::event::HandButtonEvent::Button::Menu);
+		utility::event::HandButtonEvent::Button::Menu,
+		utility::event::HandEvent::HandType::Right);
 	_buttonSystemAction = std::make_unique<XrButtonAction>(
-		utility::event::HandButtonEvent::Button::System);
+		utility::event::HandButtonEvent::Button::System,
+		utility::event::HandEvent::HandType::Right);
 
 	evan::AXrAction::PropertiesXrActions propertiesButtonAAction;
 	propertiesButtonAAction.actionName	= "button_a_action";
@@ -186,7 +195,7 @@ std::vector<std::shared_ptr<utility::event::Event>>
 				  std::make_move_iterator(buttonYEvents.end()));
 
 	auto buttonMenuEvents =
-		_buttonMenuAction->getEvent(deviceBackend, handMotionLeftEvent);
+		_buttonMenuAction->getEvent(deviceBackend, handMotionRightEvent);
 	events.insert(events.end(),
 				  std::make_move_iterator(buttonMenuEvents.begin()),
 				  std::make_move_iterator(buttonMenuEvents.end()));
