@@ -50,7 +50,7 @@ evan::GPUMesh::GPUMesh(std::shared_ptr<DeviceContext> deviceContext,
 	};
 	deviceBackend->createBuffer(vertexBufferProperties);
 
-	this->getLogger().info() << "Uploading vertex data to the GPU...";
+	this->getLogger().debug() << "Uploading vertex data to the GPU...";
 
 	deviceContext->getTransferManager().uploadBuffer(vertices.data(),
 													 bufferSize, _vertexBuffer);
@@ -101,7 +101,7 @@ void evan::GPUMesh::updateVertices(const std::vector<GPUVertex> &vertices)
 
 	VkDeviceSize bufferSize = sizeof(GPUVertex) * vertices.size();
 
-	this->getLogger().info() << "Uploading vertex data to the GPU...";
+	this->getLogger().debug() << "Uploading vertex data to the GPU...";
 	_deviceContext->getTransferManager().uploadBuffer(
 		vertices.data(), bufferSize, _vertexBuffer);
 
@@ -225,7 +225,7 @@ void evan::GPUMesh::createIndexBuffer(
 	};
 	deviceBackend->createBuffer(indexBufferProperties);
 
-	this->getLogger().info() << "Uploading index data to the GPU...";
+	this->getLogger().debug() << "Uploading index data to the GPU...";
 	deviceContext->getTransferManager().uploadBuffer(indices.data(), bufferSize,
 													 _indexBuffer);
 }

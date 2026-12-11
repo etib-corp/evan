@@ -232,7 +232,7 @@ harness and reports `recbuild`/`recenc` next to `rec`, plus the two per-draw
 checks (`recbuild <= 25 % of rec`, `rec per mesh <= 3.0 us`).
 
 `UTILITY_LOG_LEVEL=info` matters in release builds (which suppress `info`)
-and in debug builds (which otherwise log every vertex); `NO_COLOR=1` keeps the
+and in debug builds (which otherwise log every upload); `NO_COLOR=1` keeps the
 parsed values free of ANSI escapes. Keep the window size (800×600) and MSAA
 the same for every N.
 
