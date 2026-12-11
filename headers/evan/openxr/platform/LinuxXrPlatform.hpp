@@ -74,14 +74,13 @@ namespace evan
 		 */
 		const XrBaseInStructure *getInstanceCreateInfo() const override;
 
-		protected:
 		/**
 		 * @brief Get the Linux cache root directory.
 		 *
 		 * @return `XDG_CACHE_HOME` when set, `~/.cache` otherwise, or an empty
 		 * path when neither is available.
 		 */
-		std::filesystem::path getDefaultCacheRoot() const override;
+		[[nodiscard]] std::filesystem::path getCacheRoot() const override;
 	};
 
 }	 // namespace evan
