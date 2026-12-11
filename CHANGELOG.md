@@ -21,6 +21,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `IWindowSurfacePlatform`, `WindowSurfaceBackend` and the
   `WindowSwapchainContext`/`WindowSwapchainImage` classes shared by the GLFW
   and Android window backends.
+- OpenXR: the default interaction profile candidates now start with the Meta
+  Quest Touch Plus profile (`/interaction_profiles/meta/touch_plus_controller`
+  and its `XR_META_touch_controller_plus` spelling), before Oculus Touch, so
+  Quest 3 controllers get the right bindings without an application override.
 - `AndroidNativePlatform`: an `IPlatform` over `android_native_app_glue` that
   applies the `APP_CMD_*` lifecycle commands to its `AndroidAppState`, pumps
   the application looper from `pollEvents()` and links no OpenXR symbol.
