@@ -19,6 +19,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `IWindowSurfacePlatform`, `WindowSurfaceBackend` and the
   `WindowSwapchainContext`/`WindowSwapchainImage` classes shared by the GLFW
   and Android window backends.
+- `AndroidNativePlatform`: an `IPlatform` over `android_native_app_glue` that
+  applies the `APP_CMD_*` lifecycle commands to its `AndroidAppState`, pumps
+  the application looper from `pollEvents()` and links no OpenXR symbol.
+  `AndroidSurfacePlatform` remains for applications that own their looper.
 
 ### Fixed
 

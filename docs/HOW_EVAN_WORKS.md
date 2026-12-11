@@ -20,7 +20,9 @@ Evan runs a platform-driven render loop around a shared engine instance.
 
 - GLFW is used for desktop windowing and input.
 - OpenXR is used for XR-specific platform integration.
-- Android uses the Android platform path together with Vulkan support.
+- Android uses `AndroidNativePlatform` (driven by `android_native_app_glue`) or
+  `AndroidSurfacePlatform` (the application owns the looper) together with
+  Vulkan support; XR sessions on Android use `AndroidXrPlatform`.
 
 ## Practical Rule
 

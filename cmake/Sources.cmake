@@ -84,4 +84,5 @@ set(EVAN_SOURCES_GLFW
 set(EVAN_SOURCES_ANDROID_SURFACE
     ${EVAN_SOURCES_WINDOW_SURFACE}
     sources/android/AndroidSurfacePlatform.cpp
+    sources/android/platform/AndroidNativePlatform.cpp
 )

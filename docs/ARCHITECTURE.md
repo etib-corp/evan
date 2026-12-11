@@ -319,6 +319,10 @@ tooling runbook.
   requires `BUILD_FOR_ANDROID`.
 - Android-specific paths are enabled when the selected platform is Android,
   either through OpenXR or through the native window surface backend.
+- The native window backend ships two platforms: `AndroidNativePlatform`,
+  which owns the `android_native_app_glue` callback and pumps the looper from
+  `pollEvents()`, and `AndroidSurfacePlatform`, which leaves the looper to the
+  application and only receives window and shutdown changes.
 - `BUILD_DEBUG_RENDERER` (default `ON`) builds the optional `DebugRenderer`
   and defines `EVAN_HAS_DEBUG_RENDERER` for consumers. Turn it off for release
   artifacts; the samples guard their wiring with that macro.

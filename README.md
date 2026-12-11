@@ -81,6 +81,9 @@ cmake -S . -B build \
 cmake --build build
 ```
 
+The application still provides `android_main()` and links
+`android_native_app_glue`; Evan only includes the glue headers of the NDK.
+
 Optional options:
 
 - `-DBUILD_TESTING=ON` — build and run the test suite. See
