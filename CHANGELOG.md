@@ -30,6 +30,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Configuring `BUILD_FOR_ANDROID` with `BUILD_FOR_GLFW` is now rejected
   instead of producing a build with no platform implementation.
+- AR-106: the AR preference set through `Engine::setAREnabled()` now survives
+  an Android pause/resume. The OpenXR backend remembers the last accepted
+  request, restores it after `xrBeginSession()` and on the first poll after a
+  resume, and stops passthrough before `xrEndSession()` so no passthrough call
+  runs while the session is down. The engine now reads the real AR state from
+  the platform instead of keeping its own mirror.
 
 ## [2026.1.0] - 2026-09-26
 

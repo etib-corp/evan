@@ -479,13 +479,10 @@ evan::Error evan::Engine::render()
 		const Error result = _platform->setAREnabled(_pendingAREnabled);
 
 		if (result == Error::Ok) {
-			_arEnabled = _pendingAREnabled;
-			_arDirty   = false;
-			if (_renderer != nullptr) {
-				_renderer->setTransparentBackground(_arEnabled);
-			}
+			_arDirty = false;
 			this->getLogger().info()
-				<< "AR toggle applied: " << (_arEnabled ? "on" : "off");
+				<< "AR toggle applied: "
+				<< (_platform->isAREnabled() ? "on" : "off");
 		} else if (result == Error::NotReady) {
 			// Session not running yet: keep the request and retry next frame.
 		} else {
@@ -493,6 +490,10 @@ evan::Error evan::Engine::render()
 			this->getLogger().warning()
 				<< "AR toggle failed at the frame boundary.";
 		}
+	}
+
+	if (_renderer != nullptr && _platform != nullptr) {
+		_renderer->setTransparentBackground(_platform->isAREnabled());
 	}
 
 	return _renderer->drawFrame(*_deviceContext, *_swapchainContext);
@@ -597,7 +598,7 @@ evan::Error evan::Engine::setAREnabled(bool enabled)
 	// without AR support refuse the request here without side effects. A
 	// disable request is still accepted when AR was enabled before the
 	// capability disappeared, so the subsystem can be stopped cleanly.
-	if (!_platform->isARSupported() && (enabled || !_arEnabled)) {
+	if (!_platform->isARSupported() && (enabled || !_platform->isAREnabled())) {
 		return Error::Unsupported;
 	}
 

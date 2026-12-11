@@ -145,6 +145,20 @@ namespace evan
 		std::vector<std::string> getRequiredInstanceExtensions() const override;
 
 		/**
+		 * @brief Polls OpenXR events and restores AR on an Android resume.
+		 *
+		 * The OpenXR session state machine is the primary place where the AR
+		 * preference is restored, but a resume does not always replay a READY
+		 * event on every runtime. The first poll after the application resumes
+		 * therefore applies the saved preference as well (AR-106).
+		 *
+		 * @param deviceBackend Backend whose AR preference must be applied.
+		 * @return The events polled from the base OpenXR platform.
+		 */
+		std::vector<std::shared_ptr<utility::event::Event>>
+			pollEvents(ADeviceBackend &deviceBackend) override;
+
+		/**
 		 * @brief Retrieves the Android-specific XR instance creation
 		 * information.
 		 *
@@ -189,6 +203,13 @@ namespace evan
 		[[nodiscard]] std::filesystem::path getCacheRoot() const override;
 
 		private:
+		/**
+		 * @brief Previous resumed state, used to detect a resume edge.
+		 *
+		 * The AR preference is re-applied once per resume, not on every poll.
+		 */
+		bool _wasResumed = false;
+
 #ifdef __ANDROID__
 		/**
 		 * @brief Android-specific instance creation information for OpenXR.
