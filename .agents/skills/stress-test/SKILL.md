@@ -23,7 +23,8 @@ scripts/run-stress.sh --help                    # every option
 - Numbers depend on the machine and its load. Report the machine, the exact
   command and both runs; do not quote a single run as a result.
 - `scripts/run-poc.sh` is the older proof-of-concept harness for the `poc`
-  example (`docs/DESIGN_P3_OPTIMIZATIONS.md`).
+  example; its recorded results are in `docs/PERFORMANCE_AUDIT_EVAN.md`
+  ("P3 results").
 
 An optimisation commit uses the `optim` type (`docs/COMMIT_CONVENTIONS.md`)
 and records its measurements in the docs, as the existing ones do.

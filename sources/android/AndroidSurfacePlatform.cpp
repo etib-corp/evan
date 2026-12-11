@@ -136,11 +136,7 @@ VkExtent2D evan::AndroidSurfacePlatform::getFramebufferExtent() const
 			 static_cast<uint32_t>(height > 0 ? height : 0) };
 }
 
-///////////////////////
-// Protected Methods //
-///////////////////////
-
-std::filesystem::path evan::AndroidSurfacePlatform::getDefaultCacheRoot() const
+std::filesystem::path evan::AndroidSurfacePlatform::getCacheRoot() const
 {
 	return _cacheRoot;
 }

@@ -118,7 +118,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Engine::addMeshWithMaterial()` bind the target to a mesh, and
   `Engine::setObjectOffscreenVisible()` keeps the displaying object out of the
   offscreen pass so it cannot sample the image being written. See
-  `docs/DESIGN_OFFSCREEN.md`.
+  "Offscreen Render Targets" in `docs/ARCHITECTURE.md`.
 - Optional `evan::DebugRenderer` (`BUILD_DEBUG_RENDERER`, default `ON`,
   runtime `setEnabled()`): draws debug rays, lines and boxes as unit
   local-space meshes placed by the per-object instance transform, so moving a
@@ -137,7 +137,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   declares the per-instance model matrix (locations 3–6). At N=1000 identical
   cubes this takes `draws` from 1000 to 1, startup `mesh_churn` from
   +1000 to +1 and `rec` from 5.95 ms to 0.76 ms
-  (`docs/POC_RESULTS_P3.md` §10). Shaders without the instance input
+  ("P3 results" in `docs/PERFORMANCE_AUDIT_EVAN.md`). Shaders without the
+  instance input
   (`default.vert`, `text.vert`) are never merged; `Engine::setInstancingEnabled`
   still turns the merge off.
 - Per-draw measurement and workload (issue #176): `rec` is split into
@@ -185,9 +186,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   emitted every `EVAN_STATS_INTERVAL` frames (default 120); `EVAN_STATS_GPU=0`
   keeps the CPU side without query pools. `Renderer::getStats()` and
   `Engine::getFrameStats()` expose the window for a host-side debug overlay.
-  See `docs/DESIGN_INSTRUMENTATION.md` and the `docs/PROFILING.md` runbook
-  (RenderDoc, Nsight Graphics, Radeon GPU Profiler, validation + performance
-  layers, N=100/1000 PoC recipe).
+  See `docs/PROFILING.md` (instrumentation reference and the RenderDoc,
+  Nsight Graphics, Radeon GPU Profiler, validation + performance layers and
+  N=100/1000 PoC runbook).
 - Engine: implement `utility::Engine::getDeltaTime()` (exposes the existing
   per-frame `_deltaTime`) and the scissor API — `Engine::setScissor()` /
   `clearScissor()` forward to `Renderer`, which applies the clamped rectangle
@@ -212,8 +213,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with one array layer per view: both eyes are drawn in one render pass over a
   single layered swapchain, recorded in one command buffer and submitted once.
   `EVAN_MULTIVIEW=auto|on|off` overrides the selection and the existing
-  two-pass path stays as the transparent fallback. See
-  `docs/DESIGN_MULTIVIEW.md`.
+  two-pass path stays as the transparent fallback. See "Stereo Rendering
+  (Multiview)" in `docs/ARCHITECTURE.md`.
 
 - P3 proof-of-concept harness: the new `examples/GLFW-macos-poc` and
   `examples/GLFW-linux-poc` examples accept `EVAN_POC_MESHES=N` (one shared
@@ -222,8 +223,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   both off by default, and ship the `shaders/` directory the engine loads.
   The `*-base` examples stay free of the workload. `scripts/run-poc.sh` runs the
   N=100/N=1000 workload with `EVAN_STATS`, drops the warm-up windows and
-  reports the fields the WS4–WS6 trigger table needs. Results are recorded in
-  `docs/DESIGN_P3_OPTIMIZATIONS.md` §4.
+  reports the fields the WS4–WS6 trigger table needs. Results are recorded
+  under "P3 results" in `docs/PERFORMANCE_AUDIT_EVAN.md`.
 - The example mesh shader consumes the per-instance model matrix (attributes
   3–6) instead of relying on the always-identity `ubo.model`, so
   `Engine::setObjectTransform` now visibly places geometry. Rebuilt SPIR-V is

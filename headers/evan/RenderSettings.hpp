@@ -67,8 +67,8 @@ namespace evan
 	 * changing the viewport.
 	 *
 	 * @note Changing the projection to stop flipping Y (or using a negative
-	 * viewport height instead) changes this pairing; see
-	 * POC_RESULTS_P3.md §7.
+	 * viewport height instead) changes this pairing; see the culling caveats
+	 * under "P3 results" in `docs/PERFORMANCE_AUDIT_EVAN.md`.
 	 */
 	inline constexpr VkFrontFace kFrontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
 

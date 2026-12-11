@@ -20,7 +20,6 @@ set(EVAN_SOURCES_COMMON
     sources/GPUMesh.cpp
     sources/GPUShader.cpp
     sources/GPUTexture.cpp
-    sources/IPlatform.cpp
     sources/MemoryType.cpp
     sources/MovementEvent.cpp
     sources/PipelineCache.cpp
