@@ -206,7 +206,7 @@ namespace evan
 		 * @return The application files directory, or an empty path when the
 		 * activity does not provide one.
 		 */
-		std::filesystem::path getDefaultCacheRoot() const override;
+		[[nodiscard]] std::filesystem::path getCacheRoot() const override;
 
 		/**
 		 * @brief Apply one `APP_CMD_*` command to the platform state.

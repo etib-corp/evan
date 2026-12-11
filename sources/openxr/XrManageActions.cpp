@@ -6,6 +6,7 @@
 */
 
 #include "evan/openxr/XrManageActions.hpp"
+#include "evan/openxr/InteractionProfile.hpp"
 #include "evan/openxr/XrDeviceBackend.hpp"
 
 evan::XrManageActions::XrManageActions(XrDeviceBackend &deviceBackend)
@@ -57,6 +58,8 @@ std::vector<std::shared_ptr<utility::event::Event>>
 		this->getLogger().error() << "Failed to sync actions: " << result;
 		return events;
 	}
+	reportActiveInteractionProfiles(deviceBackend);
+
 	auto handEvents = _handsMotionActions->getEvents(deviceBackend);
 	events.insert(events.end(), handEvents.begin(), handEvents.end());
 
@@ -179,6 +182,12 @@ void evan::XrManageActions::bindActionSets(XrDeviceBackend &deviceBackend)
 												   &suggestedBindings);
 	};
 
+	// Success only proves that the runtime accepted the suggestion for that
+	// profile, not that the profile is active, so every candidate must be
+	// suggested. The runtime picks the active profile, which is reported by
+	// reportActiveInteractionProfiles() once the session provides it.
+	uint32_t suggestedProfileCount = 0;
+
 	for (const auto &candidateProfile: candidateProfiles) {
 		std::vector<XrActionSuggestedBinding> bindings = coreBindings;
 		if (options.enableMenuSystemBindings) {
@@ -202,17 +211,49 @@ void evan::XrManageActions::bindActionSets(XrDeviceBackend &deviceBackend)
 			result = suggestForProfile(candidateProfile, coreBindings);
 		}
 		if (result == XR_SUCCESS) {
+			++suggestedProfileCount;
 			this->getLogger().info()
 				<< "Successfully suggested bindings for interaction profile: "
 				<< candidateProfile;
-			return;
+			continue;
 		}
 		this->getLogger().warning()
 			<< "Interaction profile rejected the suggested bindings: "
 			<< candidateProfile << " (" << result << ")";
 	}
 
-	this->getLogger().error()
-		<< "Failed to suggest interaction profile bindings on any candidate "
-		   "profile";
+	if (suggestedProfileCount == 0) {
+		this->getLogger().error()
+			<< "Failed to suggest interaction profile bindings on any "
+			   "candidate profile";
+		return;
+	}
+	this->getLogger().info()
+		<< "Suggested bindings for " << suggestedProfileCount << " of "
+		<< candidateProfiles.size() << " interaction profile candidates";
+}
+
+void evan::XrManageActions::reportActiveInteractionProfiles(
+	XrDeviceBackend &deviceBackend)
+{
+	const auto reportHand = [this,
+							 &deviceBackend](const char *userPath,
+											 std::string &previousProfile) {
+		const std::string profile =
+			InteractionProfile::getCurrentInteractionProfilePath(
+				deviceBackend._XrInstance, deviceBackend._session, userPath);
+		if (profile == previousProfile)
+			return;
+		previousProfile = profile;
+		if (profile.empty()) {
+			this->getLogger().info()
+				<< "No active interaction profile for " << userPath;
+			return;
+		}
+		this->getLogger().info()
+			<< "Active interaction profile for " << userPath << ": " << profile;
+	};
+
+	reportHand("/user/hand/left", _leftHandActiveProfile);
+	reportHand("/user/hand/right", _rightHandActiveProfile);
 }

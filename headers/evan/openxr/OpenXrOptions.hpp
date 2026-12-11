@@ -68,10 +68,11 @@ namespace evan
 	 */
 	struct OpenXrOptions {
 		/**
-		 * @brief Interaction profiles to try, in preference order.
+		 * @brief Interaction profiles to suggest action bindings for.
 		 *
-		 * The first profile reported as supported by the active runtime is used
-		 * to suggest action bindings. When empty, a built-in default list is
+		 * Bindings are suggested for every listed profile; the runtime decides
+		 * which one is active at runtime and reports it through the current
+		 * interaction profile query. When empty, a built-in default list is
 		 * used (see InteractionProfile::getDefaultProfileCandidates()).
 		 */
 		std::vector<std::string> interactionProfileCandidates;
